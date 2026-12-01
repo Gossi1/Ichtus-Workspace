@@ -386,6 +386,10 @@ pub async fn start_axum_server(
             "/api/worshiptools-services/library",
             get(worshiptools::library_handler),
         )
+        .route(
+            "/api/worshiptools-services/songs/rename",
+            post(worshiptools::rename_song_handler),
+        )
         // Fase 4.8: Native Rust WorshipTools Legacy Sync API (/api/worshiptools/*)
         .route(
             "/api/worshiptools/setlist",
@@ -432,6 +436,7 @@ pub async fn start_axum_server(
             "/api/library/config",
             get(system::library_config_get_handler).post(system::library_config_post_handler),
         )
+        .route("/api/library/pick-path", post(system::library_pick_path_handler))
         .route("/api/library/load", get(system::library_load_handler))
         .route("/api/library/save", post(system::library_save_handler))
         // Fase 4.9: Native Rust Supervisor Status, Logs & Update (/api/status, /api/logs/*, etc.)

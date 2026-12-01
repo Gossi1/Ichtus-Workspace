@@ -4,65 +4,139 @@
 <meta charset="utf-8">
 <title>Ichtus Workspace</title>
 <style>
+  :root {
+    --ichtus-orange: #f47920;
+    --ichtus-orange-hover: #e06812;
+    --bg-main: #141416;
+    --text-main: #f9f9f7;
+    --text-muted: rgba(255, 255, 255, 0.55);
+    --glass-bg: rgba(255, 255, 255, 0.03);
+    --glass-bg-hover: rgba(255, 255, 255, 0.06);
+    --glass-border: rgba(255, 255, 255, 0.08);
+    --glass-border-hover: rgba(255, 255, 255, 0.16);
+    --modal-bg: rgba(24, 24, 26, 0.92);
+    --input-bg: rgba(0, 0, 0, 0.25);
+    --input-border: rgba(255, 255, 255, 0.12);
+  }
+
   html, body { height: 100%; margin: 0; }
+
   body {
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    background: #111418; color: #e6e6e6;
-    font-family: "Segoe UI", system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background:
+      radial-gradient(circle at 50% 42%, rgba(244, 121, 32, 0.08) 0%, rgba(244, 121, 32, 0) 52%),
+      var(--bg-main);
+    color: var(--text-main);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     user-select: none;
+    overflow: hidden;
   }
-  .spinner {
-    width: 42px; height: 42px; border-radius: 50%;
-    border: 4px solid #2a2f36; border-top-color: #4f8cff;
-    animation: spin 0.9s linear infinite; margin-bottom: 18px;
+
+  .splash-logo {
+    width: 168px;
+    height: auto;
+    margin-bottom: 26px;
+    filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.45));
   }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  h1 { font-size: 20px; font-weight: 600; margin: 0 0 6px; }
-  #status { font-size: 13px; color: #9aa3ad; }
+
+  .splash-loader {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    align-items: center;
+    margin-bottom: 18px;
+  }
+  .splash-loader-dot {
+    width: 12px;
+    height: 12px;
+    background: var(--ichtus-orange);
+    border-radius: 50%;
+    box-shadow: 0 0 10px rgba(244, 121, 32, 0.45);
+    animation: splash-bounce 1.4s ease-in-out infinite both;
+  }
+  .splash-loader-dot:nth-child(1) { animation-delay: -0.32s; }
+  .splash-loader-dot:nth-child(2) { animation-delay: -0.16s; }
+  .splash-loader-dot:nth-child(3) { animation-delay: 0s; }
+  @keyframes splash-bounce {
+    0%, 80%, 100% { transform: scale(0.2); opacity: 0.45; }
+    40% { transform: scale(1); opacity: 1; }
+  }
+
+  #status {
+    font-size: 13px;
+    color: var(--text-muted);
+    letter-spacing: 0.01em;
+  }
+
   #error {
-    display: none; max-width: 520px; margin-top: 18px; padding: 12px 16px;
-    background: #2a1416; border: 1px solid #5c2328; border-radius: 6px;
-    font-size: 13px; white-space: pre-wrap; color: #ffb4b4; text-align: center;
+    display: none;
+    max-width: 520px;
+    margin-top: 18px;
+    padding: 12px 16px;
+    background: rgba(239, 68, 68, 0.12);
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    border-radius: 12px;
+    font-size: 13px;
+    white-space: pre-wrap;
+    color: #fca5a5;
+    text-align: center;
   }
-  body.failed .spinner { display: none; }
+
+  body.failed .splash-loader { display: none; }
   body.failed #error { display: block; }
 
   /* Eerste start / setup modal */
   #setup-box {
     display: none;
     width: 440px;
-    background: #1a1e24;
-    border: 1px solid #2d333b;
-    border-radius: 10px;
+    max-width: calc(100vw - 40px);
+    background: var(--modal-bg);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+    border: 1px solid var(--glass-border);
+    border-top: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 16px;
     padding: 24px;
-    box-shadow: 0 12px 30px rgba(0,0,0,0.5);
-    margin-top: 20px;
+    box-shadow: 0 24px 48px rgba(0, 0, 0, 0.55);
+    margin-top: 8px;
   }
-  body.show-setup .spinner { display: none; }
+  body.show-setup .splash-loader { display: none; }
   body.show-setup #status { display: none; }
   body.show-setup #setup-box { display: block; }
+
+  .setup-title {
+    font-size: 15px;
+    font-weight: 600;
+    margin-bottom: 14px;
+    text-align: center;
+    color: var(--text-main);
+  }
 
   .mode-option {
     display: flex;
     flex-direction: column;
     padding: 12px 14px;
-    background: #22272e;
-    border: 2px solid transparent;
-    border-radius: 8px;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    border-radius: 12px;
     cursor: pointer;
     margin-bottom: 10px;
-    transition: all 0.15s ease;
+    transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
   }
   .mode-option:hover {
-    background: #262c34;
-    border-color: #3b434e;
+    background: var(--glass-bg-hover);
+    border-color: var(--glass-border-hover);
   }
   .mode-option.active {
-    border-color: #4f8cff;
-    background: #1e2633;
+    border-color: var(--ichtus-orange);
+    background: rgba(244, 121, 32, 0.12);
+    box-shadow: 0 0 0 1px rgba(244, 121, 32, 0.25);
   }
   .mode-title { font-size: 14px; font-weight: 600; color: #fff; margin-bottom: 3px; }
-  .mode-desc { font-size: 12px; color: #8b949e; line-height: 1.4; }
+  .mode-desc { font-size: 12px; color: var(--text-muted); line-height: 1.4; }
 
   #client-ip-row {
     margin-top: 10px;
@@ -71,43 +145,56 @@
   #client-ip-row label {
     display: block;
     font-size: 12px;
-    color: #8b949e;
-    margin-bottom: 4px;
+    color: var(--text-muted);
+    margin-bottom: 6px;
   }
   #client-ip-row input {
     width: 100%;
     box-sizing: border-box;
-    padding: 8px 10px;
-    background: #111418;
-    border: 1px solid #3b434e;
-    border-radius: 6px;
+    padding: 9px 12px;
+    background: var(--input-bg);
+    border: 1px solid var(--input-border);
+    border-radius: 10px;
     color: #fff;
     font-size: 13px;
+    outline: none;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
   }
+  #client-ip-row input:focus {
+    border-color: var(--ichtus-orange);
+    box-shadow: 0 0 0 2px rgba(244, 121, 32, 0.25);
+  }
+
   #btn-save-mode {
     width: 100%;
     margin-top: 14px;
-    padding: 10px;
-    background: #4f8cff;
+    padding: 10px 14px;
+    background: var(--ichtus-orange);
     color: #fff;
     border: none;
-    border-radius: 6px;
+    border-radius: 12px;
     font-size: 14px;
     font-weight: 600;
     cursor: pointer;
+    transition: background 0.18s ease, transform 0.12s ease;
   }
-  #btn-save-mode:hover { background: #3b74e0; }
+  #btn-save-mode:hover { background: var(--ichtus-orange-hover); }
+  #btn-save-mode:active { transform: scale(0.99); }
 </style>
 </head>
 <body>
-  <div class="spinner"></div>
-  <h1>Ichtus Workspace</h1>
+  <img src="logo.svg" alt="Ichtus Workspace" class="splash-logo">
+  <div class="splash-loader" aria-hidden="true">
+    <div class="splash-loader-dot"></div>
+    <div class="splash-loader-dot"></div>
+    <div class="splash-loader-dot"></div>
+  </div>
   <div id="status">Laden…</div>
   <div id="error"></div>
 
   <div id="setup-box">
-    <div style="font-size: 15px; font-weight: 600; margin-bottom: 14px; text-align: center;">Kies rol van deze computer</div>
-    
+    <div class="setup-title">Kies rol van deze computer</div>
+
     <div class="mode-option active" id="opt-host" onclick="selectMode('host')">
       <div class="mode-title">Host</div>
       <div class="mode-desc">Draait de centrale server voor mixer, microfoons en diensten.</div>

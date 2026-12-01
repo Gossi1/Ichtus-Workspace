@@ -406,6 +406,79 @@ pub async fn library_config_post_handler(
     .into_response()
 }
 
+/// `POST /api/library/pick-path` — opens a native OS file picker and returns the chosen path.
+pub async fn library_pick_path_handler(State(state): State<ServerState>) -> impl IntoResponse {
+    #[cfg(windows)]
+    {
+        let current = get_library_path(&state.root_dir, &state.data_dir);
+        let init_dir = current
+            .parent()
+            .filter(|p| p.exists())
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_default();
+
+        let ps_script = r#"
+Add-Type -AssemblyName System.Windows.Forms
+$dlg = New-Object System.Windows.Forms.OpenFileDialog
+$dlg.Title = 'Kies Song IDs bibliotheek (library-ids.json)'
+$dlg.Filter = 'JSON bestanden (*.json)|*.json'
+$dlg.CheckFileExists = $false
+$dlg.FileName = 'library-ids.json'
+if ($env:ICHTUS_INIT_DIR -and (Test-Path $env:ICHTUS_INIT_DIR)) {
+    $dlg.InitialDirectory = $env:ICHTUS_INIT_DIR
+}
+$owner = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true }
+if ($dlg.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) {
+    Write-Output $dlg.FileName
+}
+$owner.Dispose()
+"#;
+
+        let mut cmd = tokio::process::Command::new("powershell");
+        cmd.args(["-NoProfile", "-STA", "-Command", ps_script]);
+        cmd.env("ICHTUS_INIT_DIR", &init_dir);
+        cmd.creation_flags(0x08000000);
+
+        match cmd.output().await {
+            Ok(out) if out.status.success() => {
+                let chosen = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                if chosen.is_empty() {
+                    return (
+                        StatusCode::OK,
+                        Json(json!({ "success": true, "cancelled": true })),
+                    );
+                }
+                return (
+                    StatusCode::OK,
+                    Json(json!({ "success": true, "cancelled": false, "path": chosen })),
+                );
+            }
+            Ok(out) => {
+                let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(json!({ "success": false, "error": err })),
+                );
+            }
+            Err(e) => {
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(json!({ "success": false, "error": e.to_string() })),
+                );
+            }
+        }
+    }
+
+    #[cfg(not(windows))]
+    {
+        let _ = state;
+        (
+            StatusCode::NOT_IMPLEMENTED,
+            Json(json!({ "success": false, "error": "Bestandsdialoog alleen ondersteund op Windows" })),
+        )
+    }
+}
+
 #[derive(Deserialize)]
 pub struct LibraryLoadQuery {
     pub file: Option<String>,

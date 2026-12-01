@@ -110,6 +110,7 @@ pub struct LibrarySong {
     #[serde(rename = "songId")]
     pub song_id: String,
     pub title: String,
+    pub artist: String,
     pub key: String,
     pub bpm: Option<i64>,
     pub meter: String,
@@ -970,6 +971,115 @@ impl WorshipToolsManager {
         })
     }
 
+    pub async fn rename_song_title(
+        &self,
+        song_id_opt: Option<&str>,
+        current_title: &str,
+        new_title: &str,
+    ) -> Result<String, String> {
+        let new_title = new_title.trim();
+        if new_title.is_empty() {
+            return Err("Nieuwe titel mag niet leeg zijn".to_string());
+        }
+
+        let cfg = self.get_config()?;
+        let mut song_id = song_id_opt.unwrap_or("").trim().to_string();
+
+        if song_id.is_empty() {
+            let needle = current_title.trim().to_lowercase();
+            if needle.is_empty() {
+                return Err("Geen songId of titel opgegeven".to_string());
+            }
+            let lib = self.refresh_song_library(false).await?;
+            if let Some(found) = lib.songs.iter().find(|s| s.title.trim().to_lowercase() == needle) {
+                song_id = found.song_id.clone();
+            } else {
+                return Err(format!("Lied '{}' niet gevonden in WorshipTools", current_title));
+            }
+        }
+
+        let mut token = self.get_access_token(false).await?;
+        let url = format!(
+            "{}/{}?updateMask.fieldPaths=name&updateMask.fieldPaths=mod&updateMask.fieldPaths=user&updateMask.fieldPaths=client",
+            self.songs_base_url(&cfg.account_id),
+            urlencoding::encode(&song_id)
+        );
+        let (uid, jwt_name) = decode_jwt_user(&token).unwrap_or_else(|| (String::new(), "Ichtus Workspace".to_string()));
+        let uname = if !uid.is_empty() {
+            self.load_people_cache(false);
+            let cache = self.people_cache.lock().unwrap();
+            cache
+                .get(&uid)
+                .map(|full| full.split_whitespace().next().unwrap_or(full).to_string())
+                .unwrap_or(jwt_name)
+        } else {
+            jwt_name
+        };
+
+        let mut fields = json!({
+            "name": { "stringValue": new_title },
+            "mod": { "timestampValue": Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true) },
+            "client": {
+                "mapValue": {
+                    "fields": {
+                        "id": { "nullValue": null },
+                        "name": { "stringValue": "Planning" }
+                    }
+                }
+            }
+        });
+        if !uid.is_empty() {
+            fields["user"] = json!({
+                "mapValue": {
+                    "fields": {
+                        "id": { "stringValue": uid },
+                        "name": { "stringValue": uname }
+                    }
+                }
+            });
+        }
+        let body = json!({ "fields": fields });
+
+        let mut resp = self
+            .http_client
+            .patch(&url)
+            .bearer_auth(&token)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| e.to_string())?;
+
+        if resp.status() == StatusCode::UNAUTHORIZED || resp.status() == StatusCode::FORBIDDEN {
+            token = self.get_access_token(true).await?;
+            resp = self
+                .http_client
+                .patch(&url)
+                .bearer_auth(&token)
+                .json(&body)
+                .send()
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let err_text = resp.text().await.unwrap_or_default();
+            return Err(format!("Firestore PATCH {}: {}", status, err_text));
+        }
+
+        {
+            let mut lock = self.song_library_cache.lock().unwrap();
+            *lock = None;
+        }
+        {
+            let mut lock = self.song_doc_cache.lock().unwrap();
+            lock.remove(&song_id);
+        }
+
+        println!("  [WT-SVC] Lied {} hernoemd naar '{}'", song_id, new_title);
+        Ok(song_id)
+    }
+
     // ── Legacy WorshipTools cache setters/getters ─────────────────────────
     pub fn set_legacy_setlist(&self, payload: Value) {
         let now = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
@@ -1187,6 +1297,77 @@ fn parse_event(doc: &Value) -> Option<ParsedEvent> {
     })
 }
 
+fn decode_jwt_user(token: &str) -> Option<(String, String)> {
+    let payload_b64 = token.split('.').nth(1)?;
+    let mut bytes = Vec::with_capacity(payload_b64.len() * 3 / 4);
+    let mut buf: u32 = 0;
+    let mut bits: u8 = 0;
+    for b in payload_b64.bytes() {
+        let val = match b {
+            b'A'..=b'Z' => b - b'A',
+            b'a'..=b'z' => b - b'a' + 26,
+            b'0'..=b'9' => b - b'0' + 52,
+            b'-' | b'+' => 62,
+            b'_' | b'/' => 63,
+            b'=' => break,
+            _ => return None,
+        };
+        buf = (buf << 6) | (val as u32);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            bytes.push(((buf >> bits) & 0xff) as u8);
+        }
+    }
+    let val: Value = serde_json::from_slice(&bytes).ok()?;
+    let uid = val.get("user_id").or_else(|| val.get("sub")).and_then(|v| v.as_str())?.to_string();
+    let name = val
+        .get("name")
+        .and_then(|v| v.as_str())
+        .or_else(|| val.get("email").and_then(|v| v.as_str()))
+        .unwrap_or("Ichtus Workspace")
+        .to_string();
+    Some((uid, name))
+}
+
+fn extract_song_artist(fields: &Value, s_data: &Value) -> String {
+    const KEYS: [&str; 8] = ["text_artist", "artist", "author", "artistName", "artists", "authors", "writer", "writers"];
+
+    for container in [s_data, fields] {
+        for key in KEYS {
+            let s = v_str(container, key, "").trim();
+            if !s.is_empty() {
+                return s.to_string();
+            }
+            let arr = v_arr_values(container, key);
+            if !arr.is_empty() {
+                let names: Vec<String> = arr
+                    .iter()
+                    .filter_map(|item| {
+                        item.get("stringValue")
+                            .and_then(|v| v.as_str())
+                            .or_else(|| {
+                                item.get("mapValue")
+                                    .and_then(|m| m.get("fields"))
+                                    .and_then(|f| {
+                                        let n = v_str(f, "name", "");
+                                        if n.is_empty() { None } else { Some(n) }
+                                    })
+                            })
+                            .map(|s| s.trim().to_string())
+                            .filter(|s| !s.is_empty())
+                    })
+                    .collect();
+                if !names.is_empty() {
+                    return names.join(", ");
+                }
+            }
+        }
+    }
+
+    String::new()
+}
+
 fn to_library_song(doc: &Value) -> LibrarySong {
     let fields = doc.get("fields").unwrap_or(&Value::Null);
     let s_data = v_map_fields(fields, "data");
@@ -1216,9 +1397,12 @@ fn to_library_song(doc: &Value) -> LibrarySong {
     let time_sig = v_str(s_data, "timeSignature", "");
     let meter = if time_sig.is_empty() { "4/4".to_string() } else { time_sig.to_string() };
 
+    let artist = extract_song_artist(fields, s_data);
+
     LibrarySong {
         song_id,
         title: v_str(fields, "name", "").to_string(),
+        artist,
         key,
         bpm: raw_tempo,
         meter,
@@ -1729,6 +1913,43 @@ pub async fn library_handler(
                 )
             }
         }
+    }
+}
+
+#[derive(Deserialize)]
+pub struct RenameSongBody {
+    #[serde(rename = "songId")]
+    pub song_id: Option<String>,
+    pub title: Option<String>,
+    #[serde(rename = "newTitle")]
+    pub new_title: String,
+}
+
+pub async fn rename_song_handler(
+    State(state): State<ServerState>,
+    Json(body): Json<RenameSongBody>,
+) -> impl IntoResponse {
+    let current_title = body.title.as_deref().unwrap_or("");
+    match state
+        .worshiptools_manager
+        .rename_song_title(body.song_id.as_deref(), current_title, &body.new_title)
+        .await
+    {
+        Ok(song_id) => (
+            StatusCode::OK,
+            Json(json!({
+                "success": true,
+                "songId": song_id,
+                "newTitle": body.new_title.trim(),
+            })),
+        ),
+        Err(err) => (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({
+                "success": false,
+                "error": err,
+            })),
+        ),
     }
 }
 

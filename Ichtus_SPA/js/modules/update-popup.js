@@ -54,8 +54,9 @@ const updatePopup = {
         const changelogEl = modal.querySelector('[data-up-target="changelog"]');
         const detailEl = modal.querySelector('[data-up-target="detail"]');
 
-        if (newVersionEl) newVersionEl.textContent = badge;
-        if (versionLabelEl) versionLabelEl.textContent = `v${payload.current_version || '—'}`;
+        this._currentBadge = badge;
+        if (versionLabelEl) versionLabelEl.textContent = badge;
+        if (newVersionEl) newVersionEl.textContent = `Huidig: v${payload.current_version || '—'}`;
         if (subtitleEl) subtitleEl.textContent =
             `${payload.behind_count} nieuwe commit${payload.behind_count === 1 ? '' : 's'} ${branchLabel}`.trim();
 
@@ -125,7 +126,7 @@ const updatePopup = {
         modal.classList.add('hidden');
 
         if (dismiss) {
-            const badge = (modal.querySelector('[data-up-target="new-version"]') || {}).textContent || '';
+            const badge = this._currentBadge || (modal.querySelector('[data-up-target="version-label"]') || {}).textContent || '';
             this._seenVersion = badge;
             try {
                 localStorage.setItem(this._versionStorageKey, JSON.stringify({

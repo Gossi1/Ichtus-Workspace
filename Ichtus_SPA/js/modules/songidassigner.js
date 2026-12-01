@@ -84,6 +84,12 @@ const songidassignerModule = (() => {
 
     function formatNumber(prefix, num) {
         const fmt = formatFor(prefix);
+        const m = String(num ?? '').trim().match(/^(\d+)([A-Za-z]*)$/);
+        if (m) {
+            const digits = String(parseInt(m[1], 10));
+            const padded = fmt.pad ? digits.padStart(fmt.width, '0') : digits;
+            return padded + m[2];
+        }
         const s = String(num);
         return fmt.pad ? s.padStart(fmt.width, '0') : s;
     }
@@ -169,11 +175,15 @@ const songidassignerModule = (() => {
             if (!ctx.seenTitles.has(batchKey)) ctx.seenTitles.set(batchKey, id);
             return { bucket: 'withId', id };
         }
-        // No ID — same title exists in library. Could be a translation
-        // or a different song. Ask the user.
+        // No ID — same title exists in library.
         const libSame = findSongByTitle(norm, null, p.artist) ||
             [...ctx.seenIds.values()].find(s => songHasTitle(s, norm));
         if (libSame) {
+            const sameWtId = Boolean(p.wtId && libSame.wtId && p.wtId === libSame.wtId);
+            const sameNoIdSong = !libSame.id && (!p.artist || !libSame.artist || p.artist.toLowerCase() === libSame.artist.toLowerCase());
+            if (sameWtId || sameNoIdSong) {
+                return { bucket: 'dupe', reason: '"' + libSame.title + '" staat al in de bibliotheek' + (libSame.id ? ' als ' + libSame.id : ' (zonder ID)') };
+            }
             return { bucket: 'maybe', reason: '"' + libSame.title + '" staat al in de bibliotheek als ' + (libSame.id || 'zonder ID') + ' — zelfde titel. Is dit een dubbel?' };
         }
         if (prev) return { bucket: 'dupe', reason: 'komt al voor in deze import als ' + prev };
@@ -322,12 +332,63 @@ const songidassignerModule = (() => {
         renderTable();
     }
 
+    let _statusTimer = null;
     function setStatus(msg, kind) {
         const elm = $('status-pill');
         if (!elm) return;
+        if (_statusTimer) { clearTimeout(_statusTimer); _statusTimer = null; }
         elm.textContent = msg;
         elm.className = 'sa-status-pill' + (kind ? ' ' + kind : '');
-        if (kind === 'ok') setTimeout(() => { elm.textContent = '\u2014'; elm.className = 'sa-status-pill'; }, 2500);
+        if (kind === 'ok') _statusTimer = setTimeout(() => { elm.textContent = '\u2014'; elm.className = 'sa-status-pill'; }, 2500);
+    }
+
+    async function syncTitleToWorshipTools(song, newId) {
+        if (!song || !newId) return;
+        const newTitle = newId + ' ' + song.title;
+
+        // 1. Try direct WorshipTools Firestore rename (succeeds when your account owns/last-edited the song)
+        try {
+            const resp = await fetch('/api/worshiptools-services/songs/rename', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    songId: song.wtId || null,
+                    title: song.title,
+                    newTitle,
+                }),
+            });
+            const json = await resp.json().catch(() => ({}));
+            if (resp.ok && json.success) {
+                if (!song.wtId && json.songId) {
+                    song.wtId = json.songId;
+                    saveLibrary();
+                }
+                setStatus('\u2705 ' + newId + ' toegekend & bijgewerkt in WorshipTools', 'ok');
+                return;
+            }
+        } catch (_) { /* fall through to clipboard + link helper */ }
+
+        // 2. Fallback when WorshipTools blocks the write (e.g. 403 because another user last edited it):
+        // copy the new title to clipboard and offer a direct link to open the song in WorshipTools.
+        let copied = false;
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(newTitle);
+                copied = true;
+            }
+        } catch (_) { /* clipboard unavailable */ }
+
+        const elm = $('status-pill');
+        if (!elm) return;
+        if (_statusTimer) { clearTimeout(_statusTimer); _statusTimer = null; }
+
+        const wtUrl = song.wtId
+            ? 'https://planning.worshiptools.com/app/songs/' + encodeURIComponent(song.wtId)
+            : 'https://planning.worshiptools.com/app/songs';
+        const copyNote = copied ? 'gekopieerd' : 'klaar';
+
+        elm.className = 'sa-status-pill ok';
+        elm.innerHTML = `\u2705 <strong>${escapeHtml(newTitle)}</strong> ${copyNote} (lokaal opgeslagen) <a href="${wtUrl}" target="_blank" rel="noopener noreferrer" class="sa-wt-open-link">\ud83d\udd17 Open in WorshipTools</a>`;
     }
 
     // ── Assign ID ──────────────────────────────────────────────
@@ -384,7 +445,8 @@ const songidassignerModule = (() => {
         song.id = id;
         renderAll();
         saveLibrary();
-        setStatus('\u2705 ' + id + ' toegekend aan "' + song.title + '"', 'ok');
+        setStatus('\u23f3 ' + id + ' toegekend — WorshipTools bijwerken…', '');
+        syncTitleToWorshipTools(song, id);
     }
 
     // ── Remove song ────────────────────────────────────────────
@@ -447,6 +509,7 @@ const songidassignerModule = (() => {
                 return;
             }
         }
+        const prevId = song.id || '';
         song.prefix = parsed.prefix;
         song.number = parsed.number;
         song.id = newId;
@@ -454,7 +517,12 @@ const songidassignerModule = (() => {
         renderStats();
         renderPrefixList();
         saveLibrary();
-        setStatus('\u2705 ID gewijzigd naar ' + newId, 'ok');
+        if (newId !== prevId) {
+            setStatus('\u23f3 ID gewijzigd naar ' + newId + ' — WorshipTools bijwerken…', '');
+            syncTitleToWorshipTools(song, newId);
+        } else {
+            setStatus('\u2705 ID gewijzigd naar ' + newId, 'ok');
+        }
     }
 
     // ── Import preview ─────────────────────────────────────────
@@ -484,89 +552,180 @@ const songidassignerModule = (() => {
             }
         });
 
+        if (buckets.withId.length === 0 && buckets.noId.length === 0 && buckets.maybe.length === 0) {
+            state.pendingImport = [];
+            preview.classList.add('hidden');
+            let backfilled = 0;
+            buckets.dupe.forEach(item => {
+                if (backfillWtId(item.p)) backfilled++;
+            });
+            if (backfilled > 0) {
+                renderAll();
+                saveLibrary();
+            }
+            const updateNote = backfilled > 0 ? ` · ${backfilled} bijgewerkt` : '';
+            setStatus(`\u2705 Geen nieuwe liederen (${buckets.dupe.length} dubbele overgeslagen${updateNote})`, 'ok');
+            return false;
+        }
+
         const renderItem = (p, reason) => {
-            const artistPart = p.artist ? ` — <span class="sa-imp-artist">${escapeHtml(p.artist)}</span>` : '';
-            const idLabel = p.id ? escapeHtml(p.id) : '<span class="sa-imp-no-id">(geen ID)</span>';
+            const artistPart = p.artist ? ` <span class="sa-imp-artist">— ${escapeHtml(p.artist)}</span>` : '';
+            const idBadge = p.id
+                ? `<span class="sa-imp-id">${escapeHtml(p.id)}</span>`
+                : '<span class="sa-imp-id sa-imp-no-id">geen ID</span>';
             const reasonPart = reason ? `<span class="sa-imp-dupe">${escapeHtml(reason)}</span>` : '';
-            return el(`<div class="sa-imp-line">
-                <span class="sa-imp-id">${idLabel}</span>
-                <span>${escapeHtml(p.title)}${artistPart}</span>
+            const searchKey = `${p.id || ''} ${p.title} ${p.artist || ''} ${reason || ''}`.toLowerCase();
+            const row = el(`<div class="sa-imp-line">
+                ${idBadge}
+                <span class="sa-imp-title-wrap"><span class="sa-imp-title">${escapeHtml(p.title)}</span>${artistPart}</span>
                 ${reasonPart}
             </div>`);
+            row.dataset.search = searchKey;
+            return row;
         };
 
-        const col = (title, clsName, items, render) => {
-            const c = el(`<div class="sa-imp-col sa-imp-col-${clsName}">
-                <h4 class="sa-imp-col-title">${title} <span class="sa-count-badge">${items.length}</span></h4>
-            </div>`);
-            const body = el('<div class="sa-imp-col-body"></div>');
-            if (items.length === 0) body.appendChild(el('<div class="sa-imp-col-empty">\u2014</div>'));
-            else items.forEach(i => body.appendChild(render(i)));
-            c.appendChild(body);
-            return c;
+        const attachSearch = (toolbar, bodyEl, rowSelector) => {
+            const input = toolbar.querySelector('.sa-imp-search');
+            if (!input) return;
+            input.addEventListener('input', () => {
+                const q = input.value.trim().toLowerCase();
+                bodyEl.querySelectorAll(rowSelector).forEach(row => {
+                    const hay = row.dataset.search || '';
+                    row.style.display = (!q || hay.includes(q)) ? '' : 'none';
+                });
+            });
         };
 
-        // "Maybe" column — two checkboxes per item: Overslaan / Toevoegen.
-        // Default: nothing checked → skip. They are mutually exclusive.
-        const maybeCol = el(`<div class="sa-imp-col sa-imp-col-maybe">
-            <h4 class="sa-imp-col-title">\u2753 Mogelijk dubbel <span class="sa-count-badge">${buckets.maybe.length}</span></h4>
-            <div class="sa-imp-maybe-hint">Niets aangevinkt = overslaan. Kies er een per lied.</div>
-        </div>`);
+        const buildPanel = (key, items, render, extraToolbarHtml = '') => {
+            const panel = el(`<div class="sa-imp-panel sa-imp-col-${key}" data-tab="${key}"></div>`);
+            if (items.length > 0 && (items.length > 8 || extraToolbarHtml)) {
+                const toolbar = el(`<div class="sa-imp-panel-bar">
+                    <input type="search" class="sa-imp-search" placeholder="Filter op titel, artiest of ID…">
+                    ${extraToolbarHtml}
+                </div>`);
+                panel.appendChild(toolbar);
+                const body = el('<div class="sa-imp-col-body"></div>');
+                items.forEach(i => body.appendChild(render(i)));
+                panel.appendChild(body);
+                attachSearch(toolbar, body, '.sa-imp-line');
+            } else {
+                const body = el('<div class="sa-imp-col-body"></div>');
+                if (items.length === 0) body.appendChild(el('<div class="sa-imp-col-empty">Geen liederen in deze categorie.</div>'));
+                else items.forEach(i => body.appendChild(render(i)));
+                panel.appendChild(body);
+            }
+            return panel;
+        };
+
+        // "Maybe" panel — bulk actions + search pinned at top, mutually-exclusive pill toggles per row.
+        // Default: nothing checked → skip. Keeps .sa-imp-col-maybe / .sa-imp-maybe-line / .sa-maybe-add-cb for confirmImport().
+        const maybePanel = el('<div class="sa-imp-panel sa-imp-col-maybe" data-tab="maybe"></div>');
         const maybeBody = el('<div class="sa-imp-col-body"></div>');
         if (buckets.maybe.length === 0) {
-            maybeBody.appendChild(el('<div class="sa-imp-col-empty">\u2014</div>'));
+            maybeBody.appendChild(el('<div class="sa-imp-col-empty">Geen mogelijke dubbele gevonden.</div>'));
+            maybePanel.appendChild(maybeBody);
         } else {
+            const toolbar = el(`<div class="sa-imp-panel-bar">
+                <input type="search" class="sa-imp-search" placeholder="Filter mogelijke dubbele…">
+                <span class="sa-imp-maybe-hint">Niets gekozen = overslaan</span>
+                <div class="sa-imp-maybe-actions">
+                    <button type="button" class="sa-btn sa-btn-accent sa-btn-mini sa-maybe-add-all">Alles toevoegen</button>
+                    <button type="button" class="sa-btn sa-btn-secondary sa-btn-mini sa-maybe-skip-all">Alles overslaan</button>
+                </div>
+            </div>`);
+            maybePanel.appendChild(toolbar);
+
             buckets.maybe.forEach(item => {
-                const artistPart = item.p.artist ? ` — <span class="sa-imp-artist">${escapeHtml(item.p.artist)}</span>` : '';
-                const idLabel = item.p.id ? escapeHtml(item.p.id) : '<span class="sa-imp-no-id">(geen ID)</span>';
+                const artistPart = item.p.artist ? ` <span class="sa-imp-artist">— ${escapeHtml(item.p.artist)}</span>` : '';
+                const idBadge = item.p.id
+                    ? `<span class="sa-imp-id">${escapeHtml(item.p.id)}</span>`
+                    : '<span class="sa-imp-id sa-imp-no-id">geen ID</span>';
                 const row = el(`<div class="sa-imp-line sa-imp-maybe-line" data-maybe="1">
                     <div class="sa-imp-maybe-info">
-                        <span class="sa-imp-id">${idLabel}</span>
-                        <span>${escapeHtml(item.p.title)}${artistPart}</span>
+                        <div class="sa-imp-maybe-head">
+                            ${idBadge}
+                            <span class="sa-imp-title">${escapeHtml(item.p.title)}</span>${artistPart}
+                        </div>
                         <div class="sa-imp-maybe-reason">${escapeHtml(item.reason)}</div>
                     </div>
-                    <label class="sa-imp-check-label sa-imp-check-skip" title="Overslaan">
-                        <input type="checkbox" class="sa-imp-check sa-maybe-skip-cb">
-                        <span>Overslaan</span>
-                    </label>
-                    <label class="sa-imp-check-label sa-imp-check-add" title="Toevoegen aan bibliotheek">
-                        <input type="checkbox" class="sa-imp-check sa-maybe-add-cb">
-                        <span>Toevoegen</span>
-                    </label>
+                    <div class="sa-imp-maybe-toggles">
+                        <label class="sa-imp-check-label sa-imp-check-skip" title="Overslaan">
+                            <input type="checkbox" class="sa-imp-check sa-maybe-skip-cb">
+                            <span>Overslaan</span>
+                        </label>
+                        <label class="sa-imp-check-label sa-imp-check-add" title="Toevoegen aan bibliotheek">
+                            <input type="checkbox" class="sa-imp-check sa-maybe-add-cb">
+                            <span>Toevoegen</span>
+                        </label>
+                    </div>
                 </div>`);
+                row.dataset.search = `${item.p.id || ''} ${item.p.title} ${item.p.artist || ''} ${item.reason || ''}`.toLowerCase();
                 const skipCb = row.querySelector('.sa-maybe-skip-cb');
                 const addCb = row.querySelector('.sa-maybe-add-cb');
                 skipCb.addEventListener('change', () => { if (skipCb.checked) addCb.checked = false; });
                 addCb.addEventListener('change', () => { if (addCb.checked) skipCb.checked = false; });
                 maybeBody.appendChild(row);
             });
-            // Bulk actions
-            const actions = el(`<div class="sa-imp-maybe-actions">
-                <button class="sa-btn sa-btn-accent sa-btn-mini sa-maybe-add-all">Alles toevoegen</button>
-                <button class="sa-btn sa-btn-secondary sa-btn-mini sa-maybe-skip-all">Alles overslaan</button>
-            </div>`);
-            actions.querySelector('.sa-maybe-add-all').addEventListener('click', () => {
+
+            toolbar.querySelector('.sa-maybe-add-all').addEventListener('click', () => {
                 maybeBody.querySelectorAll('.sa-imp-maybe-line').forEach(row => {
+                    if (row.style.display === 'none') return;
                     row.querySelector('.sa-maybe-add-cb').checked = true;
                     row.querySelector('.sa-maybe-skip-cb').checked = false;
                 });
             });
-            actions.querySelector('.sa-maybe-skip-all').addEventListener('click', () => {
+            toolbar.querySelector('.sa-maybe-skip-all').addEventListener('click', () => {
                 maybeBody.querySelectorAll('.sa-imp-maybe-line').forEach(row => {
+                    if (row.style.display === 'none') return;
                     row.querySelector('.sa-maybe-skip-cb').checked = false;
                     row.querySelector('.sa-maybe-add-cb').checked = false;
                 });
             });
-            maybeBody.appendChild(actions);
+            attachSearch(toolbar, maybeBody, '.sa-imp-maybe-line');
+            maybePanel.appendChild(maybeBody);
         }
-        maybeCol.appendChild(maybeBody);
 
-        list.appendChild(col('\ud83c\udfb5 Met ID', 'withid', buckets.withId, p => renderItem(p)));
-        list.appendChild(col('\u2753 Zonder ID', 'noid', buckets.noId, p => renderItem(p)));
-        list.appendChild(col('\u26a0\ufe0f Dubbele', 'dupe', buckets.dupe, i => renderItem(i.p, i.reason)));
-        list.appendChild(maybeCol);
+        const tabs = [
+            { key: 'withid', label: '\ud83c\udfb5 Met ID', count: buckets.withId.length, panel: buildPanel('withid', buckets.withId, p => renderItem(p)) },
+            { key: 'noid',   label: '\u2753 Zonder ID', count: buckets.noId.length, panel: buildPanel('noid', buckets.noId, p => renderItem(p)) },
+            { key: 'maybe',  label: '\ud83e\udd14 Mogelijk dubbel', count: buckets.maybe.length, panel: maybePanel },
+        ];
+
+        // Default to the first actionable tab with items (maybe → withid → noid)
+        const defaultTab = (buckets.maybe.length > 0 && 'maybe')
+            || (buckets.withId.length > 0 && 'withid')
+            || 'noid';
+
+        const tabBar = el('<div class="sa-imp-tabs" role="tablist"></div>');
+        const panelsWrap = el('<div class="sa-imp-panels"></div>');
+
+        const activateTab = (key) => {
+            tabBar.querySelectorAll('.sa-imp-tab').forEach(btn => {
+                const active = btn.dataset.tab === key;
+                btn.classList.toggle('active', active);
+                btn.setAttribute('aria-selected', active ? 'true' : 'false');
+            });
+            panelsWrap.querySelectorAll('.sa-imp-panel').forEach(panel => {
+                panel.classList.toggle('hidden', panel.dataset.tab !== key);
+            });
+        };
+
+        tabs.forEach(t => {
+            const btn = el(`<button type="button" class="sa-imp-tab sa-imp-tab-${t.key}" data-tab="${t.key}" role="tab" aria-selected="false">
+                <span class="sa-imp-tab-label">${t.label}</span>
+                <span class="sa-count-badge">${t.count}</span>
+            </button>`);
+            btn.addEventListener('click', () => activateTab(t.key));
+            tabBar.appendChild(btn);
+            panelsWrap.appendChild(t.panel);
+        });
+
+        list.appendChild(tabBar);
+        list.appendChild(panelsWrap);
+        activateTab(defaultTab);
 
         preview.classList.remove('hidden');
+        return true;
     }
 
     function confirmImport() {
@@ -587,11 +746,10 @@ const songidassignerModule = (() => {
             if (!p) continue;
             const cls = classifyImport(p, ctx);
             if (cls.bucket === 'dupe') {
-                // Bestaat al — maar het WorshipTools song ID kan alsnog
+                // Bestaat al — maar het WorshipTools song ID / artiest kan alsnog
                 // worden bijgewerkt op de bestaande entry.
                 if (backfillWtId(p)) backfilled++;
                 skipped++;
-                skippedList.push({ id: p.id, title: p.title, artist: p.artist, reason: cls.reason });
                 continue;
             }
             if (cls.bucket === 'maybe') {
@@ -603,7 +761,7 @@ const songidassignerModule = (() => {
                             // Zelfde titel bestaat al ZONDER ID → ken het ID uit
                             // de WT-library toe op de bestaande entry (geen
                             // tweede rij met dezelfde titel).
-                            const number = formatNumber(p.prefix, parseInt(p.number, 10));
+                            const number = formatNumber(p.prefix, p.number);
                             target.prefix = p.prefix;
                             target.number = number;
                             target.id = p.prefix + number;
@@ -611,7 +769,7 @@ const songidassignerModule = (() => {
                             ctx.seenIds.set(target.id, target);
                             idUpdated++;
                         } else {
-                            const number = formatNumber(p.prefix, parseInt(p.number, 10));
+                            const number = formatNumber(p.prefix, p.number);
                             const song = { uid: newUid(), id: p.prefix + number, prefix: p.prefix, number, title: p.title, artist: p.artist || '', wtId: p.wtId };
                             state.songs.push(song);
                             ctx.seenIds.set(song.id, song);
@@ -640,7 +798,7 @@ const songidassignerModule = (() => {
                 added++;
                 continue;
             }
-            const number = formatNumber(p.prefix, parseInt(p.number, 10));
+            const number = formatNumber(p.prefix, p.number);
             const song = { uid: newUid(), id: p.prefix + number, prefix: p.prefix, number, title: p.title, artist: p.artist || '', wtId: p.wtId };
             state.songs.push(song);
             ctx.seenIds.set(song.id, song);
@@ -769,10 +927,26 @@ const songidassignerModule = (() => {
         }
     }
 
-    function handlePickLibraryLocation() {
-        // Build a small inline form so the user can paste/type the path
-        // directly — no need for a file picker (browsers can't read the
-        // full path from it).
+    async function handlePickLibraryLocation() {
+        const changeBtn = $('btn-change-path');
+        if (changeBtn) changeBtn.disabled = true;
+        try {
+            const resp = await fetch('/api/library/pick-path', { method: 'POST' });
+            const json = await resp.json().catch(() => ({}));
+            if (resp.ok && json.success) {
+                if (!json.cancelled && json.path) {
+                    const saved = await setLibraryPath(json.path);
+                    if (saved) await loadLibrary();
+                }
+                return;
+            }
+        } catch (_) {
+            // Fall through to inline text input fallback
+        } finally {
+            if (changeBtn) changeBtn.disabled = false;
+        }
+
+        // Fallback inline form for non-Windows / remote browser clients
         const existing = $('path-input-form');
         if (existing) { existing.remove(); return; }
 
@@ -860,27 +1034,6 @@ const songidassignerModule = (() => {
         updateFileFooter();
     }
 
-    function handleOpenFile(e) {
-        const file = e.target.files[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = function (ev) {
-            try {
-                const data = JSON.parse(ev.target.result);
-                const songs = data.songs || [];
-                state.songs = songs.map(ensureUid);
-                state.currentFile = file.name;
-                renderAll();
-                updateFileFooter();
-                setStatus('\ud83d\udcc2 ' + file.name + ' geopend (' + state.songs.length + ' liederen)', 'ok');
-            } catch (err) {
-                setStatus('\u274c Ongeldig JSON-bestand: ' + err.message, 'err');
-            }
-        };
-        reader.readAsText(file);
-        e.target.value = '';
-    }
-
     function updateFileFooter() {
         const el = $('footer-file');
         if (!el) return;
@@ -923,10 +1076,11 @@ const songidassignerModule = (() => {
                 setStatus('\u26a0\ufe0f Bestand bevatte geen herkenbare liederegels', 'err');
                 return;
             }
-            showImportPreview(parsed);
-            setStatus('\ud83d\udce5 ' + parsed.length + ' liederen geladen uit ' + file.name, 'ok');
-            const preview = $('import-preview');
-            if (preview) preview.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            if (showImportPreview(parsed)) {
+                setStatus('\ud83d\udce5 ' + parsed.length + ' liederen geladen uit ' + file.name, 'ok');
+                const preview = $('import-preview');
+                if (preview) preview.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
             e.target.value = '';
         };
         reader.readAsText(file);
@@ -943,7 +1097,7 @@ const songidassignerModule = (() => {
     async function importFromWtApi() {
         setStatus('⏳ WorshipTools-bibliotheek ophalen…', '');
         try {
-            const resp = await fetch('/api/worshiptools-services/library');
+            const resp = await fetch('/api/worshiptools-services/library?refresh=true');
             const json = await resp.json().catch(() => ({}));
             const songs = (json && json.songs) || [];
             if (!json.success || !songs.length) {
@@ -953,7 +1107,7 @@ const songidassignerModule = (() => {
             const parsed = songs.map(s => {
                 const title = String(s.title || '').trim();
                 if (!title) return null;
-                const p = parseLine(title); // "O446 Daar is kracht" → prefix/number/id
+                const p = parseLine(title, { artist: s.artist || s.author }); // "O446 Daar is kracht" → prefix/number/id
                 if (p && s.songId) p.wtId = s.songId;
                 return p;
             }).filter(Boolean);
@@ -961,27 +1115,34 @@ const songidassignerModule = (() => {
                 setStatus('⚠️ API gaf een lege liedlijst', 'err');
                 return;
             }
-            showImportPreview(parsed);
             state.autoSyncConflicts = 0; // gebruiker beoordeelt ze nu zelf
-            setStatus('📥 ' + parsed.length + ' liederen uit de WorshipTools API — controleer en importeer', '');
-            const preview = $('import-preview');
-            if (preview) preview.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            if (showImportPreview(parsed)) {
+                setStatus('📥 ' + parsed.length + ' liederen uit de WorshipTools API — controleer en importeer', '');
+                const preview = $('import-preview');
+                if (preview) preview.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
         } catch (err) {
             setStatus('❌ API niet bereikbaar: ' + ((err && err.message) || err), 'err');
         }
     }
 
-    // Koppeer het WorshipTools song ID naar een bestaand bibliotheek-rijtje
-    // (bij dubbele import — de titel/ID bestaat al, maar het wtId ontbreekt).
+    // Koppel het WorshipTools song ID en evt. ontbrekende artiest naar een bestaand
+    // bibliotheek-rijtje (bij dubbele import — de titel/ID bestaat al).
     function backfillWtId(p) {
-        if (!p || !p.wtId) return false;
+        if (!p) return false;
         const byId = (p.prefix && p.number) ? findSongById(canonicalId(p.prefix, p.number)) : null;
         const existing = byId || findSongByTitle(normalizeTitle(p.title), null, p.artist);
-        if (existing && !existing.wtId) {
+        if (!existing) return false;
+        let changed = false;
+        if (p.wtId && !existing.wtId) {
             existing.wtId = p.wtId;
-            return true;
+            changed = true;
         }
-        return false;
+        if (p.artist && !existing.artist) {
+            existing.artist = p.artist;
+            changed = true;
+        }
+        return changed;
     }
 
     // ── Auto-sync (achtergrond, stille toevoegingen) ──────────────────
@@ -1017,7 +1178,7 @@ const songidassignerModule = (() => {
 
         let json;
         try {
-            const resp = await fetch('/api/worshiptools-services/library');
+            const resp = await fetch('/api/worshiptools-services/library?refresh=true');
             json = await resp.json().catch(() => ({}));
         } catch (err) {
             return { skipped: 'offline', error: String((err && err.message) || err) };
@@ -1036,13 +1197,15 @@ const songidassignerModule = (() => {
         const batchIds = new Set();
         const batchTitles = new Set();
         let added = 0;
+        let backfilled = 0;
         let conflicts = 0;
 
         for (const s of json.songs) {
             const title = String(s.title || '').trim();
             if (!title) continue;
-            const p = parseLine(title); // "O446 Daar is kracht" → prefix/number/id
+            const p = parseLine(title, { artist: s.artist || s.author }); // "O446 Daar is kracht" → prefix/number/id
             if (!p) continue;
+            if (s.songId) p.wtId = s.songId;
             const norm = normalizeTitle(p.title);
             const titleHit = findSongByTitle(norm, null, p.artist);
 
@@ -1050,20 +1213,25 @@ const songidassignerModule = (() => {
                 const id = canonicalId(p.prefix, p.number);
                 const existingById = findSongById(id);
                 if (existingById) {
+                    if (backfillWtId(p)) backfilled++;
                     // ID bestaat al — botsing alleen als het een ANDERE titel is
                     if (!songHasTitle(existingById, norm)) conflicts++;
                     continue;
                 }
                 if (batchIds.has(id)) continue;
                 if (titleHit) { conflicts++; continue; } // dezelfde titel onder ander/geen ID
-                const number = formatNumber(p.prefix, parseInt(p.number, 10));
-                state.songs.push({ uid: newUid(), id: p.prefix + number, prefix: p.prefix, number, title: p.title, artist: '', wtId: s.songId || undefined });
+                const number = formatNumber(p.prefix, p.number);
+                state.songs.push({ uid: newUid(), id: p.prefix + number, prefix: p.prefix, number, title: p.title, artist: p.artist || '', wtId: s.songId || undefined });
                 batchIds.add(id);
                 batchTitles.add(norm);
                 added++;
             } else {
-                if (titleHit || batchTitles.has(norm)) continue; // bestaat al
-                state.songs.push({ uid: newUid(), id: '', prefix: '', number: '', title: p.title, artist: '', wtId: s.songId || undefined });
+                if (titleHit) {
+                    if (backfillWtId(p)) backfilled++;
+                    continue; // bestaat al
+                }
+                if (batchTitles.has(norm)) continue;
+                state.songs.push({ uid: newUid(), id: '', prefix: '', number: '', title: p.title, artist: p.artist || '', wtId: s.songId || undefined });
                 batchTitles.add(norm);
                 added++;
             }
@@ -1071,12 +1239,14 @@ const songidassignerModule = (() => {
 
         state.autoSyncConflicts = conflicts;
 
-        if (added > 0) {
+        if (added > 0 || backfilled > 0) {
             renderAll();
             await saveLibrary();
             const conflictNote = conflicts > 0 ? ' · ' + conflicts + ' conflicten via de import-preview' : '';
-            setStatus('🔄 Auto-sync: ' + added + ' nieuwe liederen toegevoegd' + conflictNote, 'ok');
-            console.log('[SongID] Auto-sync: ' + added + ' toegevoegd, ' + conflicts + ' conflicten open');
+            if (added > 0) {
+                setStatus('🔄 Auto-sync: ' + added + ' nieuwe liederen toegevoegd' + conflictNote, 'ok');
+            }
+            console.log('[SongID] Auto-sync: ' + added + ' toegevoegd, ' + backfilled + ' bijgewerkt, ' + conflicts + ' conflicten open');
         } else if (conflicts > 0) {
             console.log('[SongID] Auto-sync: geen nieuwe liederen, ' + conflicts + ' conflicten open');
         } else {
@@ -1119,10 +1289,11 @@ const songidassignerModule = (() => {
             setStatus('\u26a0\ufe0f Lege import ontvangen van extensie', 'err');
             return;
         }
-        showImportPreview(parsed);
-        setStatus('\ud83d\udce5 ' + parsed.length + ' liederen ontvangen van WorshipTools', 'ok');
-        const preview = $('import-preview');
-        if (preview) preview.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (showImportPreview(parsed)) {
+            setStatus('\ud83d\udce5 ' + parsed.length + ' liederen ontvangen van WorshipTools', 'ok');
+            const preview = $('import-preview');
+            if (preview) preview.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
     }
 
     // ── Pending-IDs queue from the WorshipTools Sync extension ─
@@ -1153,10 +1324,11 @@ const songidassignerModule = (() => {
         // Map extension payload → parseLine-compatible lines.
         const parsedList = songs.map(s => {
             const title = s.title || s.name || '';
+            const extra = { artist: s.artist || s.author };
             if (s.code && title) {
-                return parseLine(s.code + ' ' + title);
+                return parseLine(s.code + ' ' + title, extra);
             }
-            return parseLine(title);
+            return parseLine(title, extra);
         }).filter(Boolean);
 
         if (parsedList.length === 0) {
@@ -1166,11 +1338,12 @@ const songidassignerModule = (() => {
 
         // Replace any previous pendingImport — the extension's queue is
         // authoritative (single source of truth for what IDs are open).
-        showImportPreview(parsedList);
-        const dateNote = e.detail && e.detail.date ? ' (dienst ' + e.detail.date + ')' : '';
-        setStatus('\ud83d\udce5 ' + parsedList.length + ' openstaande IDs ontvangen' + dateNote + ' — controleer en importeer', 'ok');
-        const preview = $('import-preview');
-        if (preview) preview.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (showImportPreview(parsedList)) {
+            const dateNote = e.detail && e.detail.date ? ' (dienst ' + e.detail.date + ')' : '';
+            setStatus('\ud83d\udce5 ' + parsedList.length + ' openstaande IDs ontvangen' + dateNote + ' — controleer en importeer', 'ok');
+            const preview = $('import-preview');
+            if (preview) preview.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
     }
 
     // ── Gap detection ──────────────────────────────────────────
@@ -1284,8 +1457,6 @@ const songidassignerModule = (() => {
             setStatus('\u23f3 Wachten op extensie — open WorshipTools en klik "Extract Song Library"', '');
         });
         $('search-input')?.addEventListener('input', renderTable);
-        $('btn-open-file')?.addEventListener('click', () => $('open-file-input')?.click());
-        $('open-file-input')?.addEventListener('change', handleOpenFile);
         $('btn-change-path')?.addEventListener('click', handlePickLibraryLocation);
 
         // Extension bridge
