@@ -1943,6 +1943,12 @@
     line-height: 1.2;
 }
 
+#view-stagebuilder .sb-tile-name.sb-tile-name--compact,
+#view-stagebuilder .sb-strip-tile.standby .sb-tile-name.sb-tile-name--compact {
+    font-size: 0.61rem;
+    letter-spacing: -0.025em;
+}
+
 #view-stagebuilder .sb-tile-sub {
     font-size: 0.62rem;
     color: #94a3b8;

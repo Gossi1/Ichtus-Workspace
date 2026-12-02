@@ -74,7 +74,7 @@ const stagebuilderModule = {
         7:  { name: 'Doop Mic', short: 'DOOP', icon: 1, isBaptism: true, color: 4 },
         8:  { name: 'Basgitaar', short: 'BASS', icon: 20, color: 5 },
         9:  { name: 'Elek Gitaar', short: 'E-GTR', icon: 19, color: 3 },
-        10: { name: 'Akoust Gitaar', short: 'A-GTR', icon: 18, color: 3 },
+        10: { name: 'Akoust Gitaar', short: 'AcousticGTR', icon: 18, color: 3 },
         11: { name: 'Piano L', short: 'PIANO L', icon: 16, isFixed: true, color: 3 },
         12: { name: 'Piano R', short: 'PIANO R', icon: 16, isFixed: true, color: 3 },
         13: { name: 'Drums L', short: 'DRUMS L', icon: 24, isFixed: true, color: 6 },
@@ -1161,7 +1161,7 @@ const stagebuilderModule = {
                 tryAssign(row, 1);
             }
         }
-        // Pass 2: Guitarists → CH 9 (E-GTR) or CH 10 (A-GTR).
+        // Pass 2: Guitarists → CH 9 (E-GTR) or CH 10 (AcousticGTR).
         // If role indicates electric, assign CH 9 first (fallback 10).
         // Otherwise assign acoustic CH 10 first (fallback 9).
         for (const row of this.rosterRows) {
@@ -2458,6 +2458,23 @@ const stagebuilderModule = {
                     const errData = await r.json().catch(function () { return {}; });
                     throw new Error(errData.error || ('HTTP ' + r.status));
                 }
+                // CH 10 always shows "AcousticGTR" on the X32 scribble strip,
+                // overriding any name stored inside the recalled channel preset.
+                if (p.channel === 10) {
+                    await new Promise(function (resolve) { setTimeout(resolve, 40); });
+                    await fetch('/api/x32/send', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            ip: ip,
+                            address: '/ch/10/config/name',
+                            args: [{ type: 's', value: 'AcousticGTR' }]
+                        }),
+                        signal: ctrl ? ctrl.signal : undefined
+                    }).catch(function (err) {
+                        console.warn('[SB] Failed to set AcousticGTR strip label on CH 10:', err);
+                    });
+                }
                 const slotKey = String(p.slot + 1).padStart(3, '0');
                 const info = presets[slotKey] || null;
                 const baseName = (info && info.name) ? String(info.name).trim() : '';
@@ -2713,7 +2730,8 @@ const stagebuilderModule = {
                 if (ch >= 11 && ch <= 14) continue; // NEVER overwrite icon, name or color of fixed channels (Piano & Drums)
                 const chStr = String(ch).padStart(2, '0');
                 const routing = this.DEFAULT_CHANNEL_ROUTING[ch];
-                const ghostName = routing ? '[' + routing.short + ']' : '[CH ' + chStr + ']';
+                const rawShort = routing ? routing.short : ('CH ' + chStr);
+                const ghostName = rawShort.length > 10 ? rawShort.substring(0, 12) : ('[' + rawShort + ']');
                 const ghostIcon = (routing && routing.icon) || 0;
 
                 const standbyColor = this._getChannelStandbyColor(ch, null);
@@ -3342,12 +3360,12 @@ const stagebuilderModule = {
         if (mode === 'black') return 0; // 0 = backlight off / black on X32
 
         // mode === 'color': keep instrument / role color
-        if (owner) {
-            return owner.isVox ? 2 : 5; // Vox: green (2), Instrument: cyan/teal (5)
-        }
         if (ch === 7) return 4; // Blue for Doop
         if (ch === 8) return 5; // Teal/Cyan for Bass
         if (ch === 9 || ch === 10) return 3; // Yellow for Guitars
+        if (owner) {
+            return owner.isVox ? 2 : 5; // Vox: green (2), Instrument: cyan/teal (5)
+        }
         if (ch >= 1 && ch <= 6) return 2; // Green for Vocals
         const routing = this.DEFAULT_CHANNEL_ROUTING[ch];
         return routing ? (routing.color || 2) : 2;
@@ -3403,9 +3421,14 @@ const stagebuilderModule = {
         const owner = (this.rosterRows || []).find(r => r.channel === ch || r.voxChannel === ch);
         if (owner) {
             const isVox = (owner.voxChannel === ch);
-            liveName = isVox ? (owner.name.substring(0, 8) + ' VOX') : owner.name.substring(0, 12);
+            if (ch === 10 && !isVox) {
+                liveName = 'AcousticGTR';
+                color = 3; // Yellow for Acoustic Guitar
+            } else {
+                liveName = isVox ? (owner.name.substring(0, 8) + ' VOX') : owner.name.substring(0, 12);
+                color = isVox ? 2 : 5; // Vox: green (2), Instrument: cyan/teal (5)
+            }
             targetSlot = isVox ? owner.voxSlot : owner.slot;
-            color = isVox ? 2 : 5; // Vox: green (2), Instrument: cyan/teal (5)
             icon = isVox ? 1 : (routing.icon || 1);
         } else if (ch === 7) {
             liveName = 'DOOP';
@@ -3434,7 +3457,7 @@ const stagebuilderModule = {
             if (ch === 7) searchTerms.push('doop', 'baptism');
             if (ch === 8) searchTerms.push('bass', 'bas');
             if (ch === 9) searchTerms.push('elec', 'electric', 'egtr', 'lead');
-            if (ch === 10) searchTerms.push('acoust', 'acoustic', 'agtr');
+            if (ch === 10) searchTerms.push('acoust', 'acoustic', 'agtr', 'a-gtr');
             if (ch >= 1 && ch <= 6) searchTerms.push('vox', 'zang', 'vocal');
             // Piano and Drums are fixed patches: no search terms
 
@@ -3459,6 +3482,7 @@ const stagebuilderModule = {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ ip: ip, channel: ch, slot: targetSlot })
                 });
+                await new Promise(function (resolve) { setTimeout(resolve, 40); });
             } catch (_) {}
         }
 
@@ -3502,7 +3526,14 @@ const stagebuilderModule = {
         }
 
         const owner = (this.rosterRows || []).find(r => r.channel === ch || r.voxChannel === ch);
-        const ghostLabel = owner ? ('[' + owner.name.substring(0, 10) + ']') : ('[' + routing.short + ']');
+        let ghostLabel;
+        if (ch === 10) {
+            ghostLabel = 'AcousticGTR';
+        } else if (owner) {
+            ghostLabel = '[' + owner.name.substring(0, 10) + ']';
+        } else {
+            ghostLabel = routing.short.length > 10 ? routing.short.substring(0, 12) : ('[' + routing.short + ']');
+        }
 
         // 2. Fader to -inf, mute on, ghost name, backlight off
         const isFixedChannel = (ch >= 11 && ch <= 14);
@@ -3600,6 +3631,10 @@ const stagebuilderModule = {
                     statusBadge = '<span class="sb-tile-badge doop">DOOP LIVE</span>';
                     displayName = 'DOOP';
                     subText = 'Doopmicrofoon';
+                } else if (ch === 10) {
+                    statusBadge = '<span class="sb-tile-badge live">LIVE</span>';
+                    displayName = routing.short;
+                    subText = owner ? owner.name : (routing.name + ' (Aan)');
                 } else if (owner) {
                     statusBadge = '<span class="sb-tile-badge live">LIVE</span>';
                     displayName = owner.name;
@@ -3622,6 +3657,10 @@ const stagebuilderModule = {
                     statusBadge = '<span class="sb-tile-badge doop-off">DOOP MUTE</span>';
                     displayName = '[DOOP]';
                     subText = 'Alleen bij doop';
+                } else if (ch === 10) {
+                    statusBadge = '<span class="sb-tile-badge standby">' + (owner ? 'MUTED' : 'STANDBY') + '</span>';
+                    displayName = '[' + routing.short + ']';
+                    subText = owner ? (owner.name + ' (Gedempt)') : routing.name;
                 } else if (owner) {
                     statusBadge = '<span class="sb-tile-badge standby">MUTED</span>';
                     displayName = '[' + owner.name + ']';
@@ -3641,6 +3680,7 @@ const stagebuilderModule = {
                 }
             }
 
+            const nameClass = 'sb-tile-name' + (displayName.length > 9 ? ' sb-tile-name--compact' : '');
             const actionHint = isActive ? 'uitschakelen (standby / mute)' : 'inschakelen (live)';
             const clickAttr = ' onclick="stagebuilderModule.toggleChannel(' + ch + ')" style="cursor:pointer;" title="Klik om CH ' + chStr + ' (' + stagebuilderModule.escapeAttr(routing.short) + ') ' + actionHint + '"';
 
@@ -3650,7 +3690,7 @@ const stagebuilderModule = {
                     statusBadge +
                 '</div>' +
                 '<div class="sb-tile-screen">' +
-                    '<span class="sb-tile-name" title="' + stagebuilderModule.escapeAttr(displayName) + '">' + stagebuilderModule.escapeHtml(displayName) + '</span>' +
+                    '<span class="' + nameClass + '" title="' + stagebuilderModule.escapeAttr(displayName) + '">' + stagebuilderModule.escapeHtml(displayName) + '</span>' +
                     '<span class="sb-tile-sub">' + stagebuilderModule.escapeHtml(subText) + '</span>' +
                 '</div>' +
                 '<div class="sb-tile-indicator"></div>' +
