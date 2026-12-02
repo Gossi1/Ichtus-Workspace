@@ -519,8 +519,8 @@ mod tests {
                 "/latest.json",
                 get(move || async move {
                     Json(json!({
-                        "version": "3.1.0",
-                        "notes": "Test release v3.1.0 for Ichtus Workspace",
+                        "version": "3.2.0",
+                        "notes": "Test release v3.2.0 for Ichtus Workspace",
                         "pub_date": "2026-10-20T20:00:00Z",
                         "platforms": {
                             "windows-x86_64": {
@@ -535,7 +535,7 @@ mod tests {
                 "/latest_uptodate.json",
                 get(move || async move {
                     Json(json!({
-                        "version": "3.0.4",
+                        "version": "3.1.0",
                         "notes": "Already on this version",
                         "pub_date": "2026-10-20T20:00:00Z",
                         "platforms": {
@@ -551,7 +551,7 @@ mod tests {
                 "/latest_bad_sig.json",
                 get(move || async move {
                     Json(json!({
-                        "version": "3.1.0",
+                        "version": "3.2.0",
                         "notes": "Release with forged signature",
                         "pub_date": "2026-10-20T20:00:00Z",
                         "platforms": {
@@ -579,19 +579,19 @@ mod tests {
 
         let handle = app.handle();
 
-        // 1. New version available -> check() succeeds & detects v3.1.0
-        let updater_v310 = handle
+        // 1. New version available -> check() succeeds & detects v3.2.0
+        let updater_v320 = handle
             .updater_builder()
             .endpoints(vec![format!("http://{}/latest.json", addr).parse().unwrap()])
             .unwrap()
             .build()
             .expect("failed to build updater instance");
 
-        let update = updater_v310.check().await.expect("update check should succeed");
-        assert!(update.is_some(), "Update should be detected for newer version 3.1.0");
+        let update = updater_v320.check().await.expect("update check should succeed");
+        assert!(update.is_some(), "Update should be detected for newer version 3.2.0");
         let update = update.unwrap();
-        assert_eq!(update.version, "3.1.0");
-        assert_eq!(update.current_version, "3.0.4");
+        assert_eq!(update.version, "3.2.0");
+        assert_eq!(update.current_version, "3.1.0");
         println!("[TEST] Update detected: current={} -> target={}", update.current_version, update.version);
 
         // 2. Download artifact & verify minisign signature matches pubkey
