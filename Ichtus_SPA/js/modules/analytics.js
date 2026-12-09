@@ -172,11 +172,12 @@ const analyticsModule = {
     // --- Tracker Functions ---
 
     async pollProPresenter() {
-        if (!this.isServiceRunning) return;
-
-        const data = await this.fetchCurrentLook();
-        if (data && data.id && data.id.name) {
-            const activeName = data.id.name;
+        if (!this.isServiceRunning || this._isPollingLook) return;
+        this._isPollingLook = true;
+        try {
+            const data = await this.fetchCurrentLook();
+            if (data && data.id && data.id.name) {
+                const activeName = data.id.name;
 
             // Auto-stop on "Einde" look
             if (activeName.toLowerCase() === 'einde' && this.isServiceRunning) {
@@ -220,9 +221,12 @@ const analyticsModule = {
             }
 
             this.previousLookName = activeName;
-        }
+            }
 
-        this.renderDashboard();
+            this.renderDashboard();
+        } finally {
+            this._isPollingLook = false;
+        }
     },
 
     toggleService() {

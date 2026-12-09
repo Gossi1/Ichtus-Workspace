@@ -265,7 +265,7 @@ pub async fn start_axum_server(
     let assets_service = ServeDir::new(&assets_dir)
         .not_found_service(ServeFile::new(&index_file));
 
-    let no_cache_header = SetResponseHeaderLayer::overriding(
+    let no_cache_header = SetResponseHeaderLayer::if_not_present(
         header::CACHE_CONTROL,
         HeaderValue::from_static("no-store, no-cache, must-revalidate"),
     );

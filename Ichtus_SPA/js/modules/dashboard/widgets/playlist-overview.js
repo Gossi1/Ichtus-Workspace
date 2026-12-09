@@ -9,6 +9,22 @@
 window.dashboardWidgets = window.dashboardWidgets || {};
 window.dashboardWidgets.playlistOverview = {
 
+    _isFetchingOverview: false,
+    _isFetchingOverviewSlides: false,
+    _playlistOverviewLastSlideIdx: null,
+
+    _proFetchSafe(endpoint, options = {}) {
+        if (typeof this._proFetch === 'function') {
+            return this._proFetch(endpoint, options);
+        }
+        if (window.dashboardWidgets?.propresenter?._proFetch) {
+            return window.dashboardWidgets.propresenter._proFetch(endpoint, options);
+        }
+        const baseUrl = this._getProPresenterBaseUrl();
+        const clean = endpoint.startsWith('/') ? endpoint : '/' + endpoint;
+        return fetch(`${baseUrl}${clean}`, options);
+    },
+
     _loadPlaylistOverview() {
         document.querySelectorAll('.widget-card[data-widget-id="playlist-overview"]').forEach(el => {
             this._fetchPlaylistOverview(el);
@@ -37,10 +53,11 @@ window.dashboardWidgets.playlistOverview = {
     },
 
     _fetchPlaylistOverview(widgetEl) {
-        const baseUrl = this._getProPresenterBaseUrl();
+        if (this._isFetchingOverview) return;
+        this._isFetchingOverview = true;
         const container = widgetEl.querySelector('#playlist-overview-container') || widgetEl.querySelector('.widget-body-inner') || widgetEl.querySelector('.widget-body') || widgetEl;
 
-        fetch(`${baseUrl}/v1/playlist/active`, { headers: { 'Accept': 'application/json' } })
+        this._proFetchSafe('/v1/playlist/active', { headers: { 'Accept': 'application/json' } })
             .then(r => r.json())
             .then(activeData => {
                 const pres = activeData?.presentation;
@@ -71,12 +88,12 @@ window.dashboardWidgets.playlistOverview = {
                 }
 
                 const fetches = playlists.map(pl =>
-                    fetch(`${baseUrl}/v1/playlist/${pl.uuid}`, { headers: { 'Accept': 'application/json' } })
+                    this._proFetchSafe(`/v1/playlist/${pl.uuid}`, { headers: { 'Accept': 'application/json' } })
                         .then(r => r.json())
                         .then(data => ({ ...data, branch: pl.branch, playlistName: pl.name, activeItemIds }))
                 );
 
-                Promise.all(fetches)
+                return Promise.all(fetches)
                     .then(results => {
                         this._renderPlaylistOverview(container, results);
                     })
@@ -90,6 +107,9 @@ window.dashboardWidgets.playlistOverview = {
                 if (!container.querySelector('.pl-slide-header, .plo-item, .plo-v2-item')) {
                     container.innerHTML = '<div class="pp-offline"><div class="pp-offline-icon">⚠️</div><div>ProPresenter offline</div></div>';
                 }
+            })
+            .finally(() => {
+                this._isFetchingOverview = false;
             });
     },
 
@@ -195,20 +215,32 @@ window.dashboardWidgets.playlistOverview = {
     },
 
     _loadPlaylistOverviewSlides(baseUrl, activePresUuid, activeSlideIdx) {
+        const slidesContainer = document.getElementById('playlist-overview-slides');
+        if (!slidesContainer) return;
+
         if (!activePresUuid) {
-            const slidesContainer = document.getElementById('playlist-overview-slides');
-            if (slidesContainer) slidesContainer.innerHTML = '<div class="pp-offline">Geen actieve slides</div>';
+            if (this._playlistOverviewLastPresUuid !== null) {
+                this._playlistOverviewLastPresUuid = null;
+                this._playlistOverviewSlidesData = null;
+                this._playlistOverviewLastSlideIdx = null;
+                slidesContainer.innerHTML = '<div class="pp-offline">Geen actieve slides</div>';
+            }
             return;
         }
 
+        // Presentation hasn't changed: only update active highlight/counter without rebuilding DOM/images
         if (this._playlistOverviewLastPresUuid === activePresUuid && this._playlistOverviewSlidesData) {
-            this._renderPlaylistOverviewSlides(activeSlideIdx);
+            if (this._playlistOverviewLastSlideIdx !== activeSlideIdx) {
+                this._updatePlaylistOverviewActiveSlide(activeSlideIdx);
+            }
             return;
         }
 
+        if (this._isFetchingOverviewSlides) return;
+        this._isFetchingOverviewSlides = true;
         this._playlistOverviewLastPresUuid = activePresUuid;
 
-        fetch(`${baseUrl}/v1/presentation/${activePresUuid}`, { headers: { 'Accept': 'application/json' } })
+        this._proFetchSafe(`/v1/presentation/${activePresUuid}`, { headers: { 'Accept': 'application/json' } })
             .then(r => r.json())
             .then(data => {
                 const groups = data?.presentation?.groups || [];
@@ -242,13 +274,36 @@ window.dashboardWidgets.playlistOverview = {
             .catch(() => {
                 this._playlistOverviewLastPresUuid = null;
                 this._playlistOverviewSlidesData = null;
+                this._playlistOverviewLastSlideIdx = null;
+            })
+            .finally(() => {
+                this._isFetchingOverviewSlides = false;
             });
+    },
+
+    _updatePlaylistOverviewActiveSlide(activeSlideIdx) {
+        this._playlistOverviewLastSlideIdx = activeSlideIdx;
+        const slidesContainer = document.getElementById('playlist-overview-slides');
+        if (!slidesContainer || !this._playlistOverviewSlidesData) return;
+
+        slidesContainer.querySelectorAll('.plo-slide-card').forEach(card => {
+            card.classList.toggle('active', parseInt(card.dataset.slideIndex, 10) === activeSlideIdx);
+        });
+
+        document.querySelectorAll('.widget-card[data-widget-id="playlist-overview"]').forEach(widget => {
+            const counterEl = widget.querySelector(`.plo-v2-slide-counter[data-counter-uuid="${this._playlistOverviewLastPresUuid}"]`);
+            if (counterEl) counterEl.textContent = `${(activeSlideIdx ?? 0) + 1}/${this._playlistOverviewSlidesData.length}`;
+        });
+
+        const activeCard = slidesContainer.querySelector('.plo-slide-card.active');
+        if (activeCard) activeCard.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
     },
 
     _renderPlaylistOverviewSlides(activeSlideIdx) {
         const slidesContainer = document.getElementById('playlist-overview-slides');
         if (!slidesContainer || !this._playlistOverviewSlidesData) return;
 
+        this._playlistOverviewLastSlideIdx = activeSlideIdx;
         const baseUrl = this._getProPresenterBaseUrl();
         let html = '';
 
@@ -266,7 +321,7 @@ window.dashboardWidgets.playlistOverview = {
                 groupStyle = `background: var(--ichtus-orange); color: white;`;
             }
 
-            let thumbUrl = `${baseUrl}/v1/presentation/${slide.uuid}/thumbnail/${slide.slideIndex}`;
+            let thumbUrl = `/api/pro/presentation/${encodeURIComponent(slide.uuid)}/thumbnail/${slide.slideIndex}?quality=250&thumbnail_type=jpeg`;
             if (slide.image) {
                 if (slide.image.startsWith('data:')) thumbUrl = slide.image;
                 else if (slide.image.startsWith('http')) thumbUrl = slide.image;

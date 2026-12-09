@@ -7,9 +7,84 @@ use axum::{
 };
 use bytes::Bytes;
 use http_body_util::BodyExt;
-use std::{env, fs, path::Path};
+use std::{
+    collections::HashMap,
+    env, fs,
+    path::Path,
+    sync::{Mutex, OnceLock},
+    time::{Duration, Instant},
+};
+use tokio::sync::Semaphore;
 
 use super::ServerState;
+
+const PRO_REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
+const THUMB_CACHE_TTL: Duration = Duration::from_secs(300);
+const THUMB_CACHE_MAX_ENTRIES: usize = 400;
+
+struct CachedThumb {
+    bytes: Bytes,
+    content_type: Option<HeaderValue>,
+    inserted_at: Instant,
+}
+
+fn pro_api_semaphore() -> &'static Semaphore {
+    static SEM: OnceLock<Semaphore> = OnceLock::new();
+    SEM.get_or_init(|| Semaphore::new(4))
+}
+
+fn pro_thumb_semaphore() -> &'static Semaphore {
+    static SEM: OnceLock<Semaphore> = OnceLock::new();
+    SEM.get_or_init(|| Semaphore::new(2))
+}
+
+fn thumb_cache() -> &'static Mutex<HashMap<String, CachedThumb>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, CachedThumb>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn is_cacheable_thumbnail(method: &Method, rewritten_path: &str) -> bool {
+    *method == Method::GET
+        && rewritten_path.contains("/thumbnail")
+        && !rewritten_path.contains("/active/")
+}
+
+fn get_cached_thumb(key: &str) -> Option<(Bytes, Option<HeaderValue>)> {
+    let mut guard = thumb_cache().lock().ok()?;
+    if let Some(entry) = guard.get(key) {
+        if entry.inserted_at.elapsed() < THUMB_CACHE_TTL {
+            return Some((entry.bytes.clone(), entry.content_type.clone()));
+        }
+        guard.remove(key);
+    }
+    None
+}
+
+fn put_cached_thumb(key: String, bytes: Bytes, content_type: Option<HeaderValue>) {
+    if let Ok(mut guard) = thumb_cache().lock() {
+        if guard.len() >= THUMB_CACHE_MAX_ENTRIES {
+            let now = Instant::now();
+            guard.retain(|_, v| now.duration_since(v.inserted_at) < THUMB_CACHE_TTL);
+            if guard.len() >= THUMB_CACHE_MAX_ENTRIES {
+                if let Some(oldest_key) = guard
+                    .iter()
+                    .min_by_key(|(_, v)| v.inserted_at)
+                    .map(|(k, _)| k.clone())
+                {
+                    guard.remove(&oldest_key);
+                }
+            }
+        }
+        guard.insert(
+            key,
+            CachedThumb {
+                bytes,
+                content_type,
+                inserted_at: Instant::now(),
+            },
+        );
+    }
+}
 
 /// Bepaalt `(host, port)` voor ProPresenter volgens dezelfde prioriteit als Node:
 /// 1. Omgevingsvariabelen `PRO_HOST` / `PRO_PORT`
@@ -91,6 +166,22 @@ pub async fn pro_proxy_handler(
     let (pro_host, pro_port) = resolve_propresenter_target(&state.data_dir, &state.root_dir);
     let pro_url = format!("http://{}:{}{}", pro_host, pro_port, rewritten_path);
 
+    let cacheable_thumb = is_cacheable_thumbnail(&method, &rewritten_path);
+    if cacheable_thumb {
+        if let Some((cached_bytes, cached_ct)) = get_cached_thumb(&pro_url) {
+            let mut response = Response::new(Body::from(cached_bytes));
+            *response.status_mut() = StatusCode::OK;
+            if let Some(ct) = cached_ct {
+                response.headers_mut().insert(header::CONTENT_TYPE, ct);
+            }
+            response.headers_mut().insert(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("public, max-age=300"),
+            );
+            return response;
+        }
+    }
+
     let content_type_in = req
         .headers()
         .get(header::CONTENT_TYPE)
@@ -113,19 +204,40 @@ pub async fn pro_proxy_handler(
         Bytes::new()
     };
 
-    println!(
-        "[PRO-PROXY] {} {} bodyLen={}",
-        method,
-        pro_url,
-        body_bytes.len()
-    );
+    // Throttle concurrent upstream requests so ProPresenter's main thread is never flooded
+    let is_thumb_req = rewritten_path.contains("/thumbnail");
+    let _thumb_permit = if is_thumb_req {
+        pro_thumb_semaphore().acquire().await.ok()
+    } else {
+        None
+    };
+    let _api_permit = pro_api_semaphore().acquire().await.ok();
+
+    // Re-check cache after acquiring semaphore in case another request just populated it
+    if cacheable_thumb {
+        if let Some((cached_bytes, cached_ct)) = get_cached_thumb(&pro_url) {
+            let mut response = Response::new(Body::from(cached_bytes));
+            *response.status_mut() = StatusCode::OK;
+            if let Some(ct) = cached_ct {
+                response.headers_mut().insert(header::CONTENT_TYPE, ct);
+            }
+            response.headers_mut().insert(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("public, max-age=300"),
+            );
+            return response;
+        }
+    }
 
     let reqwest_method = match reqwest::Method::from_bytes(method.as_str().as_bytes()) {
         Ok(m) => m,
         Err(_) => reqwest::Method::GET,
     };
 
-    let mut builder = state.http_client.request(reqwest_method, &pro_url);
+    let mut builder = state
+        .http_client
+        .request(reqwest_method, &pro_url)
+        .timeout(PRO_REQUEST_TIMEOUT);
 
     if !body_bytes.is_empty() {
         builder = builder
@@ -154,27 +266,20 @@ pub async fn pro_proxy_handler(
                 }
             };
 
-            let is_image = content_type_out
-                .as_ref()
-                .and_then(|v| v.to_str().ok())
-                .map(|ct| ct.starts_with("image/"))
-                .unwrap_or(false);
-
-            if !is_image {
-                let preview = String::from_utf8_lossy(&resp_bytes[..resp_bytes.len().min(200)]);
-                println!("[PRO-PROXY] Response: {} body={}", status.as_u16(), preview);
-            } else {
-                println!(
-                    "[PRO-PROXY] Response: {} [image bytes={}]",
-                    status.as_u16(),
-                    resp_bytes.len()
-                );
+            if cacheable_thumb && status == StatusCode::OK && !resp_bytes.is_empty() {
+                put_cached_thumb(pro_url.clone(), resp_bytes.clone(), content_type_out.clone());
             }
 
             let mut response = Response::new(Body::from(resp_bytes));
             *response.status_mut() = status;
             if let Some(ct) = content_type_out {
                 response.headers_mut().insert(header::CONTENT_TYPE, ct);
+            }
+            if cacheable_thumb && status == StatusCode::OK {
+                response.headers_mut().insert(
+                    header::CACHE_CONTROL,
+                    HeaderValue::from_static("public, max-age=300"),
+                );
             }
             response
         }

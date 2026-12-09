@@ -18,6 +18,36 @@ window.dashboardWidgets.propresenter = {
     //  PROPRESENTER URL HELPERS
     // ===============================
 
+    _isPollingSingleIndex: false,
+    _isCheckingPlaylist: false,
+    _isTrackingPlaylistSlide: false,
+    _isFetchingPlaylist: false,
+    _isUpdatingHud: false,
+    _hudPresentationCache: new Map(),
+
+    _buildThumbUrl(uuid, idx, quality = 250) {
+        const safeIdx = Number(idx) || 0;
+        const q = `?quality=${quality}&thumbnail_type=jpeg`;
+        if (uuid) {
+            return `/api/pro/presentation/${encodeURIComponent(uuid)}/thumbnail/${safeIdx}${q}`;
+        }
+        return `/api/pro/presentation/active/thumbnail/${safeIdx}${q}`;
+    },
+
+    async _mapWithConcurrency(items, limit, fn) {
+        const results = new Array(items.length);
+        let nextIdx = 0;
+        const worker = async () => {
+            while (nextIdx < items.length) {
+                const i = nextIdx++;
+                results[i] = await fn(items[i], i);
+            }
+        };
+        const workers = Array.from({ length: Math.min(limit, items.length) }, () => worker());
+        await Promise.all(workers);
+        return results;
+    },
+
     _escapeHtml(str) {
         return String(str ?? '')
             .replace(/&/g, '&amp;')
@@ -180,7 +210,6 @@ window.dashboardWidgets.propresenter = {
         if (titleEl && playlistName) {
             titleEl.textContent = `Playlist "${playlistName}"`;
         }
-        const baseUrl = this._getProPresenterBaseUrl();
         const getThumbUrl = (slide, idx) => {
             let url = slide?.thumb_url || slide?.thumbnail || slide?.image_url;
             if (!url && slide?.image) {
@@ -189,11 +218,8 @@ window.dashboardWidgets.propresenter = {
                 if (slide.image.startsWith('/')) return '/api/pro' + slide.image;
                 return 'data:image/jpeg;base64,' + slide.image;
             }
-            if (!url && uuid) {
-                url = `${baseUrl}/v1/presentation/${uuid}/thumbnail/${idx}`;
-            }
             if (!url) {
-                url = `${baseUrl}/v1/presentation/active/thumbnail/${idx}`;
+                url = this._buildThumbUrl(uuid, idx, 250);
             }
             return url;
         };
@@ -202,10 +228,9 @@ window.dashboardWidgets.propresenter = {
             const activeClass = idx === currentIdx ? ' active' : '';
             const thumbUrl = getThumbUrl(slide, idx);
             const slideTitle = this._escapeHtml(slide.label || slide.text || `Slide ${idx + 1}`);
-            const proxyFallback = uuid ? `/api/pro/presentation/${uuid}/thumbnail/${idx}` : '';
             html += `<div class="pp-slide-item${activeClass}" data-slide-index="${idx}" onclick="dashboardModule._triggerSlide(${idx})">
-                <img class="pp-slide-thumb" src="${thumbUrl}" alt="Slide ${idx + 1}" loading="lazy"
-                     onerror="if(!this.dataset.retry && '${proxyFallback}'){this.dataset.retry='1';this.src='${proxyFallback}';}else{this.style.opacity='0';}"
+                <img class="pp-slide-thumb" src="${this._escapeHtml(thumbUrl)}" alt="Slide ${idx + 1}" loading="lazy"
+                     onerror="this.style.opacity='0'"
                      onload="this.style.opacity='1'" />
                 <div class="pp-slide-fallback-label" title="${slideTitle}">${slideTitle}</div>
             </div>`;
@@ -245,6 +270,8 @@ window.dashboardWidgets.propresenter = {
     },
 
     _pollProPresenterIndex(widgetEl) {
+        if (this._isPollingSingleIndex) return;
+        this._isPollingSingleIndex = true;
         this._proFetch('/v1/presentation/slide_index', {
             headers: { 'Accept': 'application/json' }
         })
@@ -271,7 +298,10 @@ window.dashboardWidgets.propresenter = {
                     if (activeEl) activeEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
                 }
             })
-            .catch(() => {});
+            .catch(() => {})
+            .finally(() => {
+                this._isPollingSingleIndex = false;
+            });
     },
 
     _updateAllProPresenterWidgets() {
@@ -290,24 +320,17 @@ window.dashboardWidgets.propresenter = {
         this._stopProPresenterPolling();
         if (!router.isDashboardActive()) return;
 
-        // Fast polling: check slide index every 500ms for active single-slide widgets
+        // Only poll single-presentation widgets if at least one exists in the DOM
         this._proPresenterFastInterval = setInterval(() => {
             if (!router.isDashboardActive()) return;
+            const widgets = document.querySelectorAll('.widget-card[data-widget-id="propresenter"]');
+            if (!widgets.length) return;
             try {
-                document.querySelectorAll('.widget-card[data-widget-id="propresenter"]').forEach(el => {
+                widgets.forEach(el => {
                     this._pollProPresenterIndex(el);
                 });
             } catch (e) { /* polling error — silent */ }
-        }, 500);
-
-        // Slow polling: full slide refresh every 15s for all propresenter widgets
-        this._proPresenterInterval = setInterval(() => {
-            if (!router.isDashboardActive()) return;
-            try {
-                this._updateAllProPresenterWidgets();
-                this._updateAllProPresenterIndexes();
-            } catch (e) { /* polling error — silent */ }
-        }, 15000);
+        }, 1000);
     },
 
     _stopProPresenterPolling() {
@@ -337,7 +360,9 @@ window.dashboardWidgets.propresenter = {
     _startPlaylistChangeDetection() {
         this._stopPlaylistChangeDetection();
         this._proPresenterPlaylistCheckInterval = setInterval(() => {
-            if (!router.isDashboardActive()) return;
+            if (!router.isDashboardActive() || this._isCheckingPlaylist) return;
+            if (!document.querySelector('.widget-card[data-widget-id="propresenter-playlist"]')) return;
+            this._isCheckingPlaylist = true;
             this._proFetch('/v1/playlist/active', { headers: { 'Accept': 'application/json' } })
                 .then(r => r.json())
                 .then(data => {
@@ -350,8 +375,11 @@ window.dashboardWidgets.propresenter = {
                     this._proPresenterPlaylistLastUuid = combinedKey;
                     if (changed) this._loadProPresenterPlaylist();
                 })
-                .catch(() => {});
-        }, 2000);
+                .catch(() => {})
+                .finally(() => {
+                    this._isCheckingPlaylist = false;
+                });
+        }, 4000);
     },
 
     _stopPlaylistChangeDetection() {
@@ -365,12 +393,17 @@ window.dashboardWidgets.propresenter = {
         this._stopPlaylistSlideTracking();
         const baseUrl = this._getProPresenterBaseUrl();
         this._proPresenterPlaylistSlideCheckInterval = setInterval(() => {
-            if (!router.isDashboardActive()) return;
+            if (!router.isDashboardActive() || this._isTrackingPlaylistSlide) return;
+            const playlistWidgets = document.querySelectorAll('.widget-card[data-widget-id="propresenter-playlist"]');
+            const overviewWidgets = document.querySelectorAll('.widget-card[data-widget-id="playlist-overview"]');
+            if (!playlistWidgets.length && !overviewWidgets.length) return;
+
+            this._isTrackingPlaylistSlide = true;
             Promise.all([
                 this._proFetch('/v1/presentation/slide_index', { headers: { 'Accept': 'application/json' } })
-                    .then(r => r.json()).catch(() => null),
+                    .then(r => r.ok ? r.json() : null).catch(() => null),
                 this._proFetch('/v1/announcement/slide_index', { headers: { 'Accept': 'application/json' } })
-                    .then(r => r.json()).catch(() => null)
+                    .then(r => r.ok ? r.json() : null).catch(() => null)
             ]).then(([presData, annData]) => {
                 let activePresUuid = presData?.presentation_index?.presentation_id?.uuid || null;
                 let activeSlideIdx = presData?.presentation_index?.index ?? null;
@@ -382,11 +415,15 @@ window.dashboardWidgets.propresenter = {
                 if (activeSlideIdx === null) activeSlideIdx = 0;
                 this._proPresenterCurrentSlideIdx = activeSlideIdx;
 
+                let hudUpdated = false;
                 // Update active slide in all propresenter-playlist widgets
-                document.querySelectorAll('.widget-card[data-widget-id="propresenter-playlist"]').forEach(widget => {
+                playlistWidgets.forEach(widget => {
                     const mode = widget.dataset.ppMode || (typeof localStorage !== 'undefined' ? localStorage.getItem('ichtus_pp_mode') : 'playlist') || 'playlist';
                     if (mode === 'hud') {
-                        this._updateLiveHud(baseUrl);
+                        if (!hudUpdated) {
+                            hudUpdated = true;
+                            this._updateLiveHud(baseUrl, false, presData, annData);
+                        }
                         return;
                     }
                     const container = widget.querySelector('#propresenter-playlist-container');
@@ -407,41 +444,44 @@ window.dashboardWidgets.propresenter = {
                     }
                 });
 
-                    // Update active item in all playlist-overview widgets
-                    document.querySelectorAll('.widget-card[data-widget-id="playlist-overview"]').forEach(widget => {
-                        const container = widget.querySelector('#playlist-overview-container');
-                        if (!container) return;
-                        container.querySelectorAll('.plo-v2-item.active').forEach(el => el.classList.remove('active'));
-                        container.querySelectorAll('.plo-v2-slide-counter').forEach(el => { el.style.display = 'none'; el.textContent = ''; });
-                        if (activePresUuid) {
-                            const activeEl = container.querySelector(`.plo-v2-item[data-pres-uuid="${activePresUuid}"]`);
-                            if (activeEl) {
-                                activeEl.classList.add('active');
-                                const counterEl = activeEl.querySelector('.plo-v2-slide-counter');
-                                if (counterEl) {
-                                    const totalSlides = window.dashboardWidgets.playlistOverview?._playlistOverviewSlidesData?.length;
-                                    if (totalSlides) {
-                                        counterEl.style.display = '';
-                                        counterEl.textContent = `${(activeSlideIdx ?? 0) + 1}/${totalSlides}`;
-                                    } else {
-                                        counterEl.style.display = '';
-                                        counterEl.textContent = `${(activeSlideIdx ?? 0) + 1}/—`;
-                                    }
-                                }
-                                const rect = activeEl.getBoundingClientRect();
-                                const containerRect = container.getBoundingClientRect();
-                                if (rect.bottom > containerRect.bottom || rect.top < containerRect.top) {
-                                    activeEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                // Update active item in all playlist-overview widgets
+                overviewWidgets.forEach(widget => {
+                    const container = widget.querySelector('#playlist-overview-container');
+                    if (!container) return;
+                    container.querySelectorAll('.plo-v2-item.active').forEach(el => el.classList.remove('active'));
+                    container.querySelectorAll('.plo-v2-slide-counter').forEach(el => { el.style.display = 'none'; el.textContent = ''; });
+                    if (activePresUuid) {
+                        const activeEl = container.querySelector(`.plo-v2-item[data-pres-uuid="${activePresUuid}"]`);
+                        if (activeEl) {
+                            activeEl.classList.add('active');
+                            const counterEl = activeEl.querySelector('.plo-v2-slide-counter');
+                            if (counterEl) {
+                                const totalSlides = window.dashboardWidgets.playlistOverview?._playlistOverviewSlidesData?.length;
+                                if (totalSlides) {
+                                    counterEl.style.display = '';
+                                    counterEl.textContent = `${(activeSlideIdx ?? 0) + 1}/${totalSlides}`;
+                                } else {
+                                    counterEl.style.display = '';
+                                    counterEl.textContent = `${(activeSlideIdx ?? 0) + 1}/—`;
                                 }
                             }
+                            const rect = activeEl.getBoundingClientRect();
+                            const containerRect = container.getBoundingClientRect();
+                            if (rect.bottom > containerRect.bottom || rect.top < containerRect.top) {
+                                activeEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                            }
                         }
-                        // Delegate to playlist-overview module for slides rendering
-                        if (window.dashboardWidgets && window.dashboardWidgets.playlistOverview) {
-                            window.dashboardWidgets.playlistOverview._loadPlaylistOverviewSlides(baseUrl, activePresUuid, activeSlideIdx);
-                        }
-                    });
-                })
-                .catch(() => {});
+                    }
+                    // Delegate to playlist-overview module for slides rendering
+                    if (window.dashboardWidgets && window.dashboardWidgets.playlistOverview) {
+                        window.dashboardWidgets.playlistOverview._loadPlaylistOverviewSlides(baseUrl, activePresUuid, activeSlideIdx);
+                    }
+                });
+            })
+            .catch(() => {})
+            .finally(() => {
+                this._isTrackingPlaylistSlide = false;
+            });
         }, 1000);
     },
 
@@ -615,6 +655,8 @@ window.dashboardWidgets.propresenter = {
     },
 
     _fetchProPresenterPlaylist(widgetEl) {
+        if (this._isFetchingPlaylist) return;
+        this._isFetchingPlaylist = true;
         this._hasPlaylistData = false;
         const baseUrl = this._getProPresenterBaseUrl();
         const container = widgetEl.querySelector('.widget-body-inner') || widgetEl.querySelector('#propresenter-playlist-container') || widgetEl.querySelector('.widget-body') || widgetEl;
@@ -686,7 +728,7 @@ window.dashboardWidgets.propresenter = {
                         .catch(() => null)
                 );
 
-                Promise.all([
+                return Promise.all([
                     Promise.all(playlistFetches),
                     this._proFetch('/v1/presentation/slide_index', { headers: { 'Accept': 'application/json' } })
                         .then(r => r.json())
@@ -726,7 +768,13 @@ window.dashboardWidgets.propresenter = {
                         }
 
                         const presentationItems = combinedItems.filter(item => item.type === 'presentation' && item.presentation_info?.presentation_uuid);
-                        const presentationPromises = presentationItems.map(item => {
+                        if (!presentationItems.length) {
+                            container.innerHTML = `<div class="pp-loading">No items in playlist</div>`;
+                            return;
+                        }
+
+                        // Limit concurrent presentation fetches to 3 at a time to avoid freezing ProPresenter
+                        return this._mapWithConcurrency(presentationItems, 3, item => {
                             const uuid = item.presentation_info.presentation_uuid;
                             return this._proFetch(`/v1/presentation/${uuid}`, { headers: { 'Accept': 'application/json' } })
                                 .then(r => r.json())
@@ -775,9 +823,7 @@ window.dashboardWidgets.propresenter = {
                                     return { uuid, item, slides, groups };
                                 })
                                 .catch(() => ({ uuid, item, slides: [], groups: [] }));
-                        });
-
-                        presentationPromises.length ? Promise.all(presentationPromises).then(presentationResults => {
+                        }).then(presentationResults => {
                             const allSlides = [];
                             let foundActive = false;
 
@@ -847,7 +893,7 @@ window.dashboardWidgets.propresenter = {
                             } catch (e) {}
                         }).catch(() => {
                             container.innerHTML = `<div class="pp-offline"><div class="pp-offline-icon">⚠️</div><div>Failed to load presentations</div></div>`;
-                        }) : (container.innerHTML = `<div class="pp-loading">No items in playlist</div>`);
+                        });
                     })
                     .catch(() => {
                         container.innerHTML = `<div class="pp-offline"><div class="pp-offline-icon">⚠️</div><div>Failed to load playlist items</div></div>`;
@@ -868,6 +914,9 @@ window.dashboardWidgets.propresenter = {
                     } catch(e) {}
                 }
                 container.innerHTML = `<div class="pp-offline"><div class="pp-offline-icon">⚠️</div><div>ProPresenter offline</div><div style="font-size:0.75rem;margin-top:0.5rem;color:#888;">${this._escapeHtml(err.message)}</div></div>`;
+            })
+            .finally(() => {
+                this._isFetchingPlaylist = false;
             });
     },
 
@@ -892,12 +941,10 @@ window.dashboardWidgets.propresenter = {
                 const safeUuid = this._escapeHtml(item.uuid || '');
                 const safeSlideIdx = Number(item.slideIndex) || 0;
                 const safeItemIdx = Number(item.itemIndex) || 0;
-                const directFallback = item.uuid ? `${baseUrl}/v1/presentation/${encodeURIComponent(item.uuid)}/thumbnail/${safeSlideIdx}` : '';
-                let thumbUrl = item.thumbUrl || directFallback || `/api/pro/presentation/${encodeURIComponent(item.uuid || '')}/thumbnail/${safeSlideIdx}`;
+                let thumbUrl = item.thumbUrl || this._buildThumbUrl(item.uuid, safeSlideIdx, 250);
                 const labelAttr = this._escapeHtml(item.label || '');
                 const groupBadge = item.groupName ? `<div class="pp-group-badge">${this._escapeHtml(item.groupName)}</div>` : '';
                 const slideTitle = this._escapeHtml(item.label || item.text || `Slide ${safeSlideIdx + 1}`);
-                const proxyFallback = item.uuid ? `/api/pro/presentation/${encodeURIComponent(item.uuid)}/thumbnail/${safeSlideIdx}` : '';
                 html += `<div class="pp-slide-item${activeClass}" 
                             data-pl-uuid="${safeUuid}" 
                             data-pl-item-index="${safeItemIdx}" 
@@ -905,7 +952,7 @@ window.dashboardWidgets.propresenter = {
                             onclick="dashboardModule._triggerPlaylistSlide('${safeUuid}', ${safeSlideIdx}, this)">
                     ${groupBadge}
                     <img class="pp-slide-thumb" src="${this._escapeHtml(thumbUrl)}" alt="${labelAttr}" loading="lazy"
-                         onerror="if(!this.dataset.retry && '${proxyFallback}'){this.dataset.retry='1';this.src='${proxyFallback}';}else{this.style.opacity='0';}"
+                         onerror="this.style.opacity='0'"
                          onload="this.style.opacity='1'" />
                     <div class="pp-slide-fallback-label" title="${slideTitle}">${slideTitle}</div>
                 </div>`;
@@ -1091,23 +1138,29 @@ window.dashboardWidgets.propresenter = {
         `;
     },
 
-    _updateLiveHud(baseUrl, force = false) {
+    _updateLiveHud(baseUrl, force = false, prefetchedPresData = undefined, prefetchedAnnData = undefined) {
         if (!baseUrl) baseUrl = this._getProPresenterBaseUrl();
         const hudContainers = document.querySelectorAll('.pp-hud-container');
         if (!hudContainers.length) return;
+        if (this._isUpdatingHud && !force) return;
+        this._isUpdatingHud = true;
 
-        // Fetch slide index (presentation + announcement) & status in parallel
-        Promise.all([
-            this._proFetch('/v1/status/slide', { headers: { 'Accept': 'application/json' } })
+        // Reuse slide_index responses when called from _startPlaylistSlideTracking to avoid duplicate calls
+        const statusPromise = this._proFetch('/v1/status/slide', { headers: { 'Accept': 'application/json' } })
+            .then(r => r.ok ? r.json() : null)
+            .catch(() => null);
+        const presPromise = prefetchedPresData !== undefined
+            ? Promise.resolve(prefetchedPresData)
+            : this._proFetch('/v1/presentation/slide_index', { headers: { 'Accept': 'application/json' } })
                 .then(r => r.ok ? r.json() : null)
-                .catch(() => null),
-            this._proFetch('/v1/presentation/slide_index', { headers: { 'Accept': 'application/json' } })
+                .catch(() => null);
+        const annPromise = prefetchedAnnData !== undefined
+            ? Promise.resolve(prefetchedAnnData)
+            : this._proFetch('/v1/announcement/slide_index', { headers: { 'Accept': 'application/json' } })
                 .then(r => r.ok ? r.json() : null)
-                .catch(() => null),
-            this._proFetch('/v1/announcement/slide_index', { headers: { 'Accept': 'application/json' } })
-                .then(r => r.ok ? r.json() : null)
-                .catch(() => null)
-        ]).then(([statusData, indexData, annData]) => {
+                .catch(() => null);
+
+        Promise.all([statusPromise, presPromise, annPromise]).then(([statusData, indexData, annData]) => {
             let curText = statusData?.current?.text || '';
             let nextText = statusData?.next?.text || '';
             let curTitle = statusData?.current?.presentation_id?.name || indexData?.presentation_index?.presentation_id?.name || '';
@@ -1129,7 +1182,14 @@ window.dashboardWidgets.propresenter = {
             let nextUuid = statusData?.next?.presentation_id?.uuid || curUuid;
 
             if (!curText && curUuid) {
-                this._proFetch(`/v1/presentation/${curUuid}`, { headers: { 'Accept': 'application/json' } })
+                const cachedSlides = this._hudPresentationCache.get(curUuid);
+                if (cachedSlides) {
+                    if (cachedSlides[curIndex]) curText = cachedSlides[curIndex].text || cachedSlides[curIndex].label || '';
+                    if (cachedSlides[nextIndex]) nextText = cachedSlides[nextIndex].text || cachedSlides[nextIndex].label || '';
+                    this._applyHudValues(baseUrl, curTitle, curIndex, curUuid, curText, nextTitle, nextIndex, nextUuid, nextText, force);
+                    return;
+                }
+                return this._proFetch(`/v1/presentation/${curUuid}`, { headers: { 'Accept': 'application/json' } })
                     .then(r => r.json())
                     .then(presData => {
                         const presentation = presData?.presentation || presData?.announcement || presData;
@@ -1152,6 +1212,11 @@ window.dashboardWidgets.propresenter = {
                         } else {
                             slides = groups.flatMap(g => (g.slides || []).map(s => ({ ...s, groupName: g.name })));
                         }
+                        if (this._hudPresentationCache.size > 20) {
+                            const firstKey = this._hudPresentationCache.keys().next().value;
+                            this._hudPresentationCache.delete(firstKey);
+                        }
+                        this._hudPresentationCache.set(curUuid, slides);
                         if (slides[curIndex]) {
                             curText = slides[curIndex].text || slides[curIndex].label || '';
                         }
@@ -1163,12 +1228,13 @@ window.dashboardWidgets.propresenter = {
                     .catch(() => {
                         this._applyHudValues(baseUrl, curTitle, curIndex, curUuid, curText, nextTitle, nextIndex, nextUuid, nextText, force);
                     });
-                return;
             }
 
             this._applyHudValues(baseUrl, curTitle, curIndex, curUuid, curText, nextTitle, nextIndex, nextUuid, nextText, force);
         }).catch(err => {
             console.warn('[HUD] Status fetch error:', err);
+        }).finally(() => {
+            this._isUpdatingHud = false;
         });
     },
 
@@ -1193,53 +1259,21 @@ window.dashboardWidgets.propresenter = {
         if (nextIndexEl) nextIndexEl.textContent = (nextIndex !== null && nextIndex !== undefined) ? `Slide ${nextIndex + 1}` : '—';
         if (nextTextEl) nextTextEl.textContent = nextText || '(Einde van presentatie)';
 
-        // Update thumbnails
+        // Update thumbnails only when slide/presentation changes (or explicit refresh)
         const stateKey = `${curUuid}_${curIndex}_${nextUuid}_${nextIndex}`;
         if (this._lastHudThumbKey !== stateKey || force) {
             this._lastHudThumbKey = stateKey;
             if (liveThumbEl) {
-                const directLive = curUuid
-                    ? `${baseUrl}/v1/presentation/${encodeURIComponent(curUuid)}/thumbnail/${curIndex}?t=${Date.now()}`
-                    : '';
-                const liveUrl = directLive || (curUuid
-                    ? `/api/pro/presentation/${encodeURIComponent(curUuid)}/thumbnail/${curIndex}?t=${Date.now()}`
-                    : `/api/pro/presentation/active/thumbnail/${curIndex}?t=${Date.now()}`);
-                const proxyFallback = curUuid ? `/api/pro/presentation/${encodeURIComponent(curUuid)}/thumbnail/${curIndex}` : '';
-                liveThumbEl.onerror = function() {
-                    if (!this.dataset.retry && proxyFallback) {
-                        this.dataset.retry = '1';
-                        this.src = proxyFallback;
-                    } else {
-                        this.style.opacity = '0';
-                    }
-                };
-                liveThumbEl.onload = function() {
-                    this.style.opacity = '1';
-                };
-                liveThumbEl.dataset.retry = '';
+                const liveUrl = this._buildThumbUrl(curUuid, curIndex, 400);
+                liveThumbEl.onerror = function() { this.style.opacity = '0'; };
+                liveThumbEl.onload = function() { this.style.opacity = '1'; };
                 liveThumbEl.src = liveUrl;
                 if (livePlaceholderEl) livePlaceholderEl.style.display = 'none';
             }
             if (nextThumbEl) {
-                const directNext = nextUuid
-                    ? `${baseUrl}/v1/presentation/${encodeURIComponent(nextUuid)}/thumbnail/${nextIndex}?t=${Date.now()}`
-                    : '';
-                const nextUrl = directNext || (nextUuid
-                    ? `/api/pro/presentation/${encodeURIComponent(nextUuid)}/thumbnail/${nextIndex}?t=${Date.now()}`
-                    : `/api/pro/presentation/active/thumbnail/${nextIndex}?t=${Date.now()}`);
-                const proxyFallback = nextUuid ? `/api/pro/presentation/${encodeURIComponent(nextUuid)}/thumbnail/${nextIndex}` : '';
-                nextThumbEl.onerror = function() {
-                    if (!this.dataset.retry && proxyFallback) {
-                        this.dataset.retry = '1';
-                        this.src = proxyFallback;
-                    } else {
-                        this.style.opacity = '0';
-                    }
-                };
-                nextThumbEl.onload = function() {
-                    this.style.opacity = '1';
-                };
-                nextThumbEl.dataset.retry = '';
+                const nextUrl = this._buildThumbUrl(nextUuid, nextIndex, 400);
+                nextThumbEl.onerror = function() { this.style.opacity = '0'; };
+                nextThumbEl.onload = function() { this.style.opacity = '1'; };
                 nextThumbEl.src = nextUrl;
                 if (nextPlaceholderEl) nextPlaceholderEl.style.display = 'none';
             }
