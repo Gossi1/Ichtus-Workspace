@@ -1,6 +1,6 @@
 {
   "name": "ichtus-workspace",
-  "version": "3.1.1",
+  "version": "3.1.2",
   "description": "Ichtus Workspace — Native Rust & Tauri desktop application",
   "type": "module",
   "scripts": {
