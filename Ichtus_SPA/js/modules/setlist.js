@@ -1511,11 +1511,31 @@ const setlistModule = {
 
                 if (choice === 'override') {
                     // Update de BESTAANDE playlist in-place (geen nieuwe aanmaken).
-                    // Eerst items tussen Preek en Eindlied bewaren (handmatig toegevoegd),
-                    // dan die terug invoegen en de hele playlist vervangen via PUT.
+                    // Eerst handmatig toegevoegde items onder Preek (tot de volgende header) bewaren,
+                    // template-items (zoals "Macro Preek & Bijbel") uitsluiten tegen duplicaten,
+                    // dan de handmatige items terug invoegen en de hele playlist vervangen via PUT.
                     targetPlaylistUuid = existingPlaylistUuid;
                     let preservedManualItems = [];
                     let existingItems = [];
+
+                    const newPreekIdx = items.findIndex(i => i.type === 'header' && /preek/i.test(i.id?.name));
+                    const newNextHeaderOffset = newPreekIdx >= 0
+                        ? items.slice(newPreekIdx + 1).findIndex(i => i.type === 'header')
+                        : -1;
+                    const newPreekEndIdx = newPreekIdx >= 0
+                        ? (newNextHeaderOffset >= 0 ? newPreekIdx + 1 + newNextHeaderOffset : items.length)
+                        : -1;
+
+                    const preekTemplateUuids = new Set();
+                    const preekTemplateNames = new Set();
+                    if (newPreekIdx >= 0) {
+                        items.slice(newPreekIdx + 1, newPreekEndIdx).forEach(tplItem => {
+                            if (tplItem.target_uuid) preekTemplateUuids.add(tplItem.target_uuid);
+                            const clean = (tplItem.id?.name || '').toLowerCase().trim();
+                            if (clean) preekTemplateNames.add(clean);
+                        });
+                    }
+
                     try {
                         const existResp = await proFetch(`${BASE_URL}/playlist/${existingPlaylistUuid}`, { method: 'GET' });
                         if (existResp.ok) {
@@ -1523,9 +1543,10 @@ const setlistModule = {
                             existingItems = existData.items || existData;
                             if (Array.isArray(existingItems)) {
                                 const preekIdx = existingItems.findIndex(i => i.type === 'header' && /preek/i.test(i.id?.name));
-                                const eindIdx = existingItems.findIndex(i => i.type === 'header' && /eind/i.test(i.id?.name));
-                                if (preekIdx >= 0 && eindIdx > preekIdx) {
-                                    preservedManualItems = existingItems.slice(preekIdx + 1, eindIdx).map(item => {
+                                if (preekIdx >= 0) {
+                                    const nextHeaderOffset = existingItems.slice(preekIdx + 1).findIndex(i => i.type === 'header');
+                                    const preekEndIdx = nextHeaderOffset >= 0 ? preekIdx + 1 + nextHeaderOffset : existingItems.length;
+                                    preservedManualItems = existingItems.slice(preekIdx + 1, preekEndIdx).map(item => {
                                         // id.uuid MOET gelijk zijn aan target_uuid, anders geeft ProPresenter PUT een 404
                                         let targetUuid = item.target_uuid || item.presentation_info?.presentation_uuid || item.id?.uuid || '';
                                         if (item.type === 'presentation' && allPresentationsByUuid.size > 0 && !allPresentationsByUuid.has(targetUuid)) {
@@ -1543,6 +1564,12 @@ const setlistModule = {
                                             destination: item.destination || 'presentation'
                                         };
                                     }).filter(item => {
+                                        // Skip template items already present in the Preek section (e.g. "Macro Preek & Bijbel")
+                                        const cleanName = (item.id?.name || '').toLowerCase().trim();
+                                        if ((item.target_uuid && preekTemplateUuids.has(item.target_uuid)) ||
+                                            (cleanName && preekTemplateNames.has(cleanName))) {
+                                            return false;
+                                        }
                                         if (item.type === 'presentation' && allPresentationsByUuid.size > 0 && !allPresentationsByUuid.has(item.target_uuid)) {
                                             console.warn('[Sync] Skipping stale manual presentation:', item.id?.name, item.target_uuid);
                                             return false;
@@ -1554,25 +1581,26 @@ const setlistModule = {
                         }
                     } catch (e) { console.warn('[Sync] Could not read existing playlist:', e.message); }
 
-                    if (preservedManualItems.length) {
-                        const newPreekIdx = items.findIndex(i => i.type === 'header' && /preek/i.test(i.id?.name));
-                        if (newPreekIdx >= 0) {
-                            items.splice(newPreekIdx + 1, 0, ...preservedManualItems);
-                            console.log('[Sync] Preserved', preservedManualItems.length, 'manual items after Preek');
-                        }
+                    if (preservedManualItems.length && newPreekIdx >= 0) {
+                        items.splice(newPreekEndIdx, 0, ...preservedManualItems);
+                        console.log('[Sync] Preserved', preservedManualItems.length, 'manual items after Preek');
                     }
 
                     if (Array.isArray(existingItems) && existingItems.length > 0) {
                         // Koppel bestaande playlist-item UUID's aan nieuwe items met dezelfde naam of target.
                         // ProPresenter herkent deze als in-place updates, waardoor de PUT ~5s i.p.v. >10s duurt (voorkomt 500 timeout).
+                        const usedExistingUuids = new Set();
                         items.forEach(newItem => {
                             const match = existingItems.find(ex =>
+                                ex.id?.uuid &&
+                                !usedExistingUuids.has(ex.id.uuid) &&
                                 ex.type === newItem.type && (
                                     (newItem.target_uuid && ex.target_uuid === newItem.target_uuid) ||
                                     (ex.id?.name && newItem.id?.name && ex.id.name.toLowerCase().trim() === newItem.id.name.toLowerCase().trim())
                                 )
                             );
                             if (match && match.id?.uuid) {
+                                usedExistingUuids.add(match.id.uuid);
                                 newItem.id.uuid = match.id.uuid;
                             }
                         });
