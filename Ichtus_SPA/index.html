@@ -22,7 +22,7 @@
     <!-- Layer 3: Page-specific styles -->
 
     <link rel='stylesheet' href='css/settings.css?v=2'>
-    <link rel='stylesheet' href='css/dashboard.css?v=2'>
+    <link rel='stylesheet' href='css/dashboard.css?v=16'>
     <link rel='stylesheet' href='css/agenda.css?v=6'>
     <link rel='stylesheet' href='css/patchbay.css?v=1'>
     <link rel='stylesheet' href='css/analytics.css?v=1'>
@@ -35,7 +35,7 @@
     <link rel='stylesheet' href='css/integration.css?v=1'>
     <link rel='stylesheet' href='css/songidassigner.css?v=3'>
     <!-- Layer 4: Optional Liquid Glass theme (activated via html.liquid-glass) -->
-    <link rel='stylesheet' href='css/liquid-glass.css?v=10'>
+    <link rel='stylesheet' href='css/liquid-glass.css?v=13'>
     <!-- Critical CSS: splash screen — geladen voor eerste paint -->
     <style>
         #splash-screen {
@@ -2268,9 +2268,11 @@
         <!-- DASHBOARD VIEW -->
         <div id='view-dashboard' class='app-view hidden'>
             <div class='header-wrapper' id='headerWrapper'>
-                <div class='dashboard-header'>
-                    <div class='header-left'>
-                        <div class='custom-dropdown' id='dashboardDropdown'>
+                <header class='dashboard-header dash-top-bar' aria-label='Workspace top header'>
+                    <!-- Left: Crisp Greeting + Subtle Layout Switcher -->
+                    <div class='dash-top-left'>
+                        <h1 class='dash-greeting'>Hi, Shamir!</h1>
+                        <div class='custom-dropdown dash-layout-pill' id='dashboardDropdown'>
                             <div class='dropdown-trigger' onclick="dashboardModule.toggleCustomDropdown()">
                                 <span id='custom-select-text'>Main Service Dashboard</span>
                                 <span class='dropdown-arrow'>▼</span>
@@ -2280,15 +2282,44 @@
                             </div>
                         </div>
                     </div>
-                    <div class='btn-group'>
-                        <button class='btn-secondary' id='dash-add-widget-btn' onclick="dashboardModule.addWidget()" style='display:none;'>+ Widget</button>
-                        <button class='btn-icon-square dash-edit-btn' onclick="dashboardModule.toggleEditMode()" title='Bewerken'>✏️ Bewerken</button>
-                        <button class='btn-icon-square' onclick="dashboardModule.manageLayout()" title='Instellingen'>
-                            <svg viewBox='0 0 24 24'><circle cx='12' cy='12' r='3'></circle><path d='M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z'></path></svg>
+
+                    <!-- Right: Edit/Done Toggle / Search Widgets / Notifications / Settings / Avatar -->
+                    <div class='dash-top-actions'>
+                        <button type='button' class='edit-toggle-btn' id='dash-add-widget-btn' onclick="dashboardModule.toggleEditMode()" title='Dashboard bewerken' aria-label='Bewerken' aria-pressed='false'>
+                            <svg class='icon-edit' viewBox='0 0 24 24' aria-hidden='true'>
+                                <path d='M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z' />
+                                <path d='m15 5 4 4' />
+                            </svg>
+                            <svg class='icon-check' viewBox='0 0 24 24' aria-hidden='true'>
+                                <path d='M20 6 9 17l-5-5' />
+                            </svg>
                         </button>
-                        <button class='btn-icon-square btn-toggle-header' id='headerToggleBtn' onclick="dashboardModule.toggleHeader()" title='Verberg/Toon Balk'>▲</button>
+
+                        <button type='button' class='dash-circle-btn' id='dash-widget-search-btn' onclick="dashboardModule.toggleWidgetSearch(event, this)" title='Zoek & voeg widgets toe' aria-label='Zoek widgets'>
+                            <svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>
+                                <circle cx='11' cy='11' r='7' />
+                                <path d='m20 20-3.5-3.5' />
+                            </svg>
+                        </button>
+
+                        <button type='button' class='dash-circle-btn dash-notif-btn' id='dash-notifications-btn' onclick="if(window.ichtusNotifications) window.ichtusNotifications.toggle(event, this)" title='Meldingen' aria-label='Meldingen'>
+                            <svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>
+                                <path d='M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9' />
+                                <path d='M13.73 21a2 2 0 0 1-3.46 0' />
+                            </svg>
+                            <span id='dash-notif-dot' class='dash-notif-dot hidden' aria-hidden='true'></span>
+                        </button>
+
+                        <button type='button' class='dash-circle-btn' onclick="dashboardModule.manageLayout()" title='Layout instellingen' aria-label='Layout instellingen'>
+                            <svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'>
+                                <circle cx='12' cy='12' r='3'></circle>
+                                <path d='M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z'></path>
+                            </svg>
+                        </button>
+
+                        <div class='dash-avatar-badge' title='Shamir'>SR</div>
                     </div>
-                </div>
+                </header>
             </div>
             <div id='widget-grid' class='widget-grid'>
             </div>
@@ -2602,9 +2633,10 @@
     <script src='js/state.js'></script>
     <script src='js/modules/dashboard.js?v=4'></script>
     <!-- Dashboard sub-modules (widgets) -->
-    <script src='js/modules/dashboard/widgets/propresenter.js'></script>
-    <script src='js/modules/dashboard/widgets/playlist-overview.js'></script>
-    <script src='js/modules/dashboard/widgets/mic-monitor.js?v=2'></script>
+    <script src='js/modules/dashboard/widgets/propresenter.js?v=2'></script>
+    <script src='js/modules/dashboard/widgets/playlist-overview.js?v=5'></script>
+    <script src='js/modules/dashboard/widgets/mic-monitor.js?v=7'></script>
+    <script src='js/modules/dashboard/widgets/task-tracker.js?v=3'></script>
     <script src='js/modules/dashboard/widgets/timer.js'></script>
     <!-- Delegation: bind widget module methods to dashboardModule (must run AFTER widget scripts) -->
     <script>
@@ -2663,7 +2695,7 @@
     <script src='js/modules/songidassigner.js'></script>
     <script src='js/ws-client.js'></script>
     <script src='js/modules/update-popup.js?v=1'></script>
-    <script src='js/app.js?v=4'></script>
+    <script src='js/app.js?v=5'></script>
 
 <!-- Server-side update popup (matches Ichtus liquid-glass theme, system fonts) -->
 <div id='ichtus-update-modal' class='ichtus-update-modal hidden' role='dialog' aria-modal='true' aria-labelledby='ichtus-update-title'>

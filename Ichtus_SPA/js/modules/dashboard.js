@@ -38,6 +38,7 @@ const dashboardModule = {
         if (this.initialized && this._lastView === 'dashboard') {
             this._updateRowHeight();
             try { this._initMicMonitor(); } catch (e) {}
+            try { if (window.dashboardWidgets && window.dashboardWidgets.taskTracker) window.dashboardWidgets.taskTracker.init(); } catch (e) {}
             return;
         }
         this.initialized = true;
@@ -52,6 +53,7 @@ const dashboardModule = {
 
         try { this._initMicMonitor(); } catch (e) { console.warn('[DASHBOARD] Mic monitor init failed:', e); }
         try { this._initRosterListener(); } catch (e) { console.warn('[DASHBOARD] Roster listener init failed:', e); }
+        try { if (window.dashboardWidgets && window.dashboardWidgets.taskTracker) window.dashboardWidgets.taskTracker.init(); } catch (e) {}
 
         localStorage.removeItem('ichtus_dashboard_collapsed');
         this._updateRowHeight();
@@ -695,6 +697,9 @@ const dashboardModule = {
                                     this._initMicMonitor();
                                     this._initRosterListener();
                                 }
+                                if (id === 'task-tracker' && window.dashboardWidgets && window.dashboardWidgets.taskTracker) {
+                                    window.dashboardWidgets.taskTracker.init();
+                                }
 
                             } catch (e) { console.warn('[DASHBOARD] Widget init for', id, 'failed:', e); }
                         }
@@ -1009,6 +1014,9 @@ const dashboardModule = {
             try { this._initMicMonitor(); } catch (e) {}
             try { this._initRosterListener(); } catch (e) {}
         }
+        if (grid.querySelector('[data-widget-id="task-tracker"]')) {
+            try { if (window.dashboardWidgets && window.dashboardWidgets.taskTracker) window.dashboardWidgets.taskTracker.init(); } catch (e) {}
+        }
     },
 
     switchLayout(layoutName) {
@@ -1074,11 +1082,19 @@ const dashboardModule = {
     toggleEditMode() {
         this._editMode = !this._editMode;
         const grid = document.getElementById('widget-grid');
+        const dashView = document.getElementById('view-dashboard');
         const addBtn = document.getElementById('dash-add-widget-btn');
+        const createLabel = document.getElementById('dash-create-label');
         const editBtn = document.querySelector('.dash-edit-btn');
 
         if (grid) grid.classList.toggle('edit-mode', this._editMode);
-        if (addBtn) addBtn.style.display = this._editMode ? 'block' : 'none';
+        if (dashView) dashView.classList.toggle('edit-mode', this._editMode);
+        if (addBtn) {
+            addBtn.classList.toggle('is-checked', this._editMode);
+            addBtn.setAttribute('aria-pressed', this._editMode ? 'true' : 'false');
+            addBtn.setAttribute('aria-label', this._editMode ? 'Klaar' : 'Bewerken');
+            addBtn.title = this._editMode ? 'Bewerken afsluiten' : 'Dashboard bewerken';
+        }
         if (editBtn) {
             editBtn.classList.toggle('active', this._editMode);
             editBtn.innerHTML = this._editMode ? '✔ Klaar' : '✏️ Bewerken';
@@ -1209,6 +1225,97 @@ const dashboardModule = {
         backdrop.addEventListener('click', () => { backdrop.remove(); modal.remove(); });
     },
 
+    toggleWidgetSearch(event, anchorEl) {
+        if (event) event.stopPropagation();
+        const existing = document.getElementById('dash-widget-search-popover');
+        if (existing) {
+            existing.remove();
+            return;
+        }
+
+        const catalog = [
+            { id: 'propresenter-playlist', icon: '📋', label: 'ProPresenter Slides', desc: 'Live slides & confidence HUD' },
+            { id: 'playlist-overview', icon: '🎵', label: 'Setlist', desc: 'Actieve playlist & volgende item' },
+            { id: 'mic-iem-monitor', icon: '🎤', label: 'Mics', desc: 'Draadloze microfoons & frequenties' },
+            { id: 'task-tracker', icon: '✅', label: 'Task Tracker', desc: 'Live gekoppeld aan Checklists' }
+        ];
+
+        const pop = document.createElement('div');
+        pop.id = 'dash-widget-search-popover';
+        pop.className = 'dash-search-popover';
+        pop.setAttribute('role', 'dialog');
+        pop.setAttribute('aria-label', 'Zoek widgets');
+        pop.addEventListener('click', (e) => e.stopPropagation());
+
+        pop.innerHTML = `
+            <div class="dash-search-input-wrap">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="m20 20-3.5-3.5" />
+                </svg>
+                <input type="text" class="dash-search-input" placeholder="Zoek widgets..." autocomplete="off" />
+            </div>
+            <div class="dash-search-results"></div>
+        `;
+
+        document.body.appendChild(pop);
+
+        const rect = (anchorEl || document.getElementById('dash-widget-search-btn'))?.getBoundingClientRect();
+        if (rect) {
+            pop.style.top = `${Math.round(rect.bottom + 10)}px`;
+            pop.style.right = `${Math.max(12, Math.round(window.innerWidth - rect.right))}px`;
+        }
+
+        const inputEl = pop.querySelector('.dash-search-input');
+        const resultsEl = pop.querySelector('.dash-search-results');
+
+        const renderList = (query) => {
+            const q = String(query || '').trim().toLowerCase();
+            const filtered = catalog.filter(item =>
+                !q || item.label.toLowerCase().includes(q) || item.desc.toLowerCase().includes(q) || item.id.includes(q)
+            );
+            resultsEl.innerHTML = '';
+            if (filtered.length === 0) {
+                resultsEl.innerHTML = '<div class="dash-search-empty">Geen widgets gevonden</div>';
+                return;
+            }
+            filtered.forEach(item => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'dash-search-item';
+                btn.innerHTML = `
+                    <span class="dash-search-icon">${item.icon}</span>
+                    <span class="dash-search-meta">
+                        <span class="dash-search-name">${item.label}</span>
+                        <span class="dash-search-desc">${item.desc}</span>
+                    </span>
+                    <span class="dash-search-add">+</span>
+                `;
+                btn.addEventListener('click', () => {
+                    pop.remove();
+                    this._insertWidget(item.id);
+                });
+                resultsEl.appendChild(btn);
+            });
+        };
+
+        inputEl.addEventListener('input', () => renderList(inputEl.value));
+        inputEl.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') pop.remove();
+        });
+
+        const closeOnOutside = (e) => {
+            if (!pop.contains(e.target) && (!anchorEl || !anchorEl.contains(e.target))) {
+                pop.remove();
+                document.removeEventListener('click', closeOnOutside);
+            }
+        };
+        setTimeout(() => document.addEventListener('click', closeOnOutside), 0);
+
+        renderList('');
+        inputEl.focus();
+    },
+
     addWidget() {
         let picker = document.getElementById('widget-picker');
         if (picker) { picker.remove(); return; }
@@ -1224,7 +1331,8 @@ const dashboardModule = {
         const items = [
             { id: 'propresenter-playlist', icon: '📋', label: 'ProPresenter Playlist' },
             { id: 'playlist-overview', icon: '📄', label: 'Playlist Overzicht' },
-            { id: 'mic-iem-monitor', icon: '🎤', label: 'Mic & IEM Monitor' }
+            { id: 'mic-iem-monitor', icon: '🎤', label: 'Mics' },
+            { id: 'task-tracker', icon: '✅', label: 'Task Tracker' }
         ];
 
         items.forEach(item => {
@@ -1286,12 +1394,21 @@ const dashboardModule = {
                 </div>`;
             case 'mic-iem-monitor':
                 return `<div class="widget-card" data-widget-id="mic-iem-monitor">
-                    <div class="widget-header"><div class="widget-title-wrapper"><div class="widget-zoom-control"><button class="zoom-btn" onclick="dashboardModule.changeWidgetZoom('mic-iem-monitor', -0.1, event)" title="Uitzoomen">-</button><span class="zoom-label" onclick="dashboardModule.resetWidgetZoom('mic-iem-monitor', event)" title="Reset zoom">100%</span><button class="zoom-btn" onclick="dashboardModule.changeWidgetZoom('mic-iem-monitor', 0.1, event)" title="Inzoomen">+</button></div><h3 class="widget-title">Mic & IEM Monitor</h3></div></div>
+                    <div class="widget-header"><div class="widget-title-wrapper"><div class="widget-zoom-control"><button class="zoom-btn" onclick="dashboardModule.changeWidgetZoom('mic-iem-monitor', -0.1, event)" title="Uitzoomen">-</button><span class="zoom-label" onclick="dashboardModule.resetWidgetZoom('mic-iem-monitor', event)" title="Reset zoom">100%</span><button class="zoom-btn" onclick="dashboardModule.changeWidgetZoom('mic-iem-monitor', 0.1, event)" title="Inzoomen">+</button></div><h3 class="widget-title">Mics</h3></div></div>
                     <div class="widget-body">
                         <div class="widget-body-inner">
                             <div id="mic-monitor-grid" class="mic-monitor-grid">
                                 <div class="pp-loading">Laden…</div>
                             </div>
+                        </div>
+                    </div>
+                </div>`;
+            case 'task-tracker':
+                return `<div class="widget-card" data-widget-id="task-tracker">
+                    <div class="widget-header"><div class="widget-title-wrapper"><div class="widget-zoom-control"><button class="zoom-btn" onclick="dashboardModule.changeWidgetZoom('task-tracker', -0.1, event)" title="Uitzoomen">-</button><span class="zoom-label" onclick="dashboardModule.resetWidgetZoom('task-tracker', event)" title="Reset zoom">100%</span><button class="zoom-btn" onclick="dashboardModule.changeWidgetZoom('task-tracker', 0.1, event)" title="Inzoomen">+</button></div><h3 class="widget-title">Task Tracker</h3></div></div>
+                    <div class="widget-body">
+                        <div class="widget-body-inner">
+                            <div class="task-tracker-widget"></div>
                         </div>
                     </div>
                 </div>`;
@@ -1366,6 +1483,9 @@ const dashboardModule = {
             if (widgetId === 'mic-iem-monitor') {
                 this._initMicMonitor();
                 this._initRosterListener();
+            }
+            if (widgetId === 'task-tracker' && window.dashboardWidgets && window.dashboardWidgets.taskTracker) {
+                window.dashboardWidgets.taskTracker.init();
             }
         } catch (e) { console.warn('[DASHBOARD] Widget init for', widgetId, 'failed:', e); }
 

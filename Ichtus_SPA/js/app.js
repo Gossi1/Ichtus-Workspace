@@ -128,13 +128,18 @@ window.ichtusNotifications = (function () {
 
     function updateBadge() {
         const badge = document.getElementById('badge-notifications');
-        if (!badge) return;
-        if (unread > 0) {
-            badge.textContent = unread > 9 ? '9+' : String(unread);
-            badge.classList.remove('hidden');
-        } else {
-            badge.textContent = '';
-            badge.classList.add('hidden');
+        const headerDot = document.getElementById('dash-notif-dot');
+        if (badge) {
+            if (unread > 0) {
+                badge.textContent = unread > 9 ? '9+' : String(unread);
+                badge.classList.remove('hidden');
+            } else {
+                badge.textContent = '';
+                badge.classList.add('hidden');
+            }
+        }
+        if (headerDot) {
+            headerDot.classList.toggle('hidden', unread <= 0);
         }
     }
 
@@ -195,22 +200,47 @@ window.ichtusNotifications = (function () {
     function close() {
         const pop = document.getElementById('notifications-popover');
         const navItem = document.getElementById('nav-notifications-item');
-        if (pop) pop.classList.add('hidden');
+        const headerBtn = document.getElementById('dash-notifications-btn');
+        if (pop) {
+            pop.classList.add('hidden');
+            pop.classList.remove('from-header');
+            pop.style.top = '';
+            pop.style.right = '';
+            pop.style.left = '';
+            pop.style.bottom = '';
+        }
         if (navItem) navItem.classList.remove('active');
+        if (headerBtn) headerBtn.classList.remove('active');
     }
 
-    function toggle(ev) {
+    function toggle(ev, anchorEl) {
         if (ev) ev.stopPropagation();
         const pop = document.getElementById('notifications-popover');
         const navItem = document.getElementById('nav-notifications-item');
+        const headerBtn = document.getElementById('dash-notifications-btn');
         if (!pop) return;
         const willOpen = pop.classList.contains('hidden');
         if (willOpen) {
             unread = 0;
             updateBadge();
             render();
+            if (anchorEl && anchorEl.id === 'dash-notifications-btn') {
+                const r = anchorEl.getBoundingClientRect();
+                pop.classList.add('from-header');
+                pop.style.top = `${Math.round(r.bottom + 10)}px`;
+                pop.style.right = `${Math.max(12, Math.round(window.innerWidth - r.right))}px`;
+                pop.style.left = 'auto';
+                pop.style.bottom = 'auto';
+                if (headerBtn) headerBtn.classList.add('active');
+            } else {
+                pop.classList.remove('from-header');
+                pop.style.top = '';
+                pop.style.right = '';
+                pop.style.left = '';
+                pop.style.bottom = '';
+                if (navItem) navItem.classList.add('active');
+            }
             pop.classList.remove('hidden');
-            if (navItem) navItem.classList.add('active');
         } else {
             close();
         }
@@ -226,8 +256,9 @@ window.ichtusNotifications = (function () {
     document.addEventListener('click', (e) => {
         const pop = document.getElementById('notifications-popover');
         const navItem = document.getElementById('nav-notifications-item');
+        const headerBtn = document.getElementById('dash-notifications-btn');
         if (!pop || pop.classList.contains('hidden')) return;
-        if (!pop.contains(e.target) && (!navItem || !navItem.contains(e.target))) {
+        if (!pop.contains(e.target) && (!navItem || !navItem.contains(e.target)) && (!headerBtn || !headerBtn.contains(e.target))) {
             close();
         }
     });

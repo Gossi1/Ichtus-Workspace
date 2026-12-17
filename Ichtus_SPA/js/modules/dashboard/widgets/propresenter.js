@@ -465,11 +465,6 @@ window.dashboardWidgets.propresenter = {
                                     counterEl.textContent = `${(activeSlideIdx ?? 0) + 1}/—`;
                                 }
                             }
-                            const rect = activeEl.getBoundingClientRect();
-                            const containerRect = container.getBoundingClientRect();
-                            if (rect.bottom > containerRect.bottom || rect.top < containerRect.top) {
-                                activeEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-                            }
                         }
                     }
                     // Delegate to playlist-overview module for slides rendering

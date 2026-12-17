@@ -81,8 +81,8 @@ window.dashboardWidgets.playlistOverview = {
                 }
 
                 if (!playlists.length) {
-                    if (!container.querySelector('.pl-slide-header, .plo-item, .plo-v2-item')) {
-                        container.innerHTML = '<div class="pp-offline"><div class="pp-offline-icon">📋</div><div>Geen actieve playlist</div></div>';
+                    if (!container.querySelector('.sl-shell')) {
+                        this._renderEmptySetlist(container, 'Geen actieve playlist', 'Start een playlist in ProPresenter');
                     }
                     return;
                 }
@@ -90,7 +90,7 @@ window.dashboardWidgets.playlistOverview = {
                 const fetches = playlists.map(pl =>
                     this._proFetchSafe(`/v1/playlist/${pl.uuid}`, { headers: { 'Accept': 'application/json' } })
                         .then(r => r.json())
-                        .then(data => ({ ...data, branch: pl.branch, playlistName: pl.name, activeItemIds }))
+                        .then(data => ({ ...data, uuid: pl.uuid, branch: pl.branch, playlistName: pl.name, activeItemIds }))
                 );
 
                 return Promise.all(fetches)
@@ -98,14 +98,14 @@ window.dashboardWidgets.playlistOverview = {
                         this._renderPlaylistOverview(container, results);
                     })
                     .catch(() => {
-                        if (!container.querySelector('.pl-slide-header, .plo-item, .plo-v2-item')) {
-                            container.innerHTML = '<div class="pp-offline"><div class="pp-offline-icon">⚠️</div><div>Fout bij ophalen playlist</div></div>';
+                        if (!container.querySelector('.sl-shell')) {
+                            this._renderEmptySetlist(container, 'Fout bij ophalen playlist', 'Controleer de ProPresenter verbinding');
                         }
                     });
             })
             .catch(() => {
-                if (!container.querySelector('.pl-slide-header, .plo-item, .plo-v2-item')) {
-                    container.innerHTML = '<div class="pp-offline"><div class="pp-offline-icon">⚠️</div><div>ProPresenter offline</div></div>';
+                if (!container.querySelector('.sl-shell')) {
+                    this._renderEmptySetlist(container, 'ProPresenter offline', 'Verbind via Integraties of herlaad');
                 }
             })
             .finally(() => {
@@ -113,74 +113,215 @@ window.dashboardWidgets.playlistOverview = {
             });
     },
 
+    _renderEmptySetlist(container, title, subtitle) {
+        const esc = s => (typeof setlistModule !== 'undefined' && setlistModule.escapeHtml)
+            ? setlistModule.escapeHtml(s)
+            : String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        container.innerHTML = `
+            <div class="sl-shell">
+                <header class="sl-header">
+                    <div class="sl-header-left">
+                        <h2 class="sl-title">Setlist</h2>
+                        <p class="sl-subtitle">${esc(title)}</p>
+                    </div>
+                    <div class="sl-header-actions">
+                        <div class="sl-ring" title="Voortgang">
+                            <svg viewBox="0 0 40 40" aria-hidden="true">
+                                <circle class="sl-ring-track" cx="20" cy="20" r="17" />
+                                <circle class="sl-ring-fill" cx="20" cy="20" r="17" stroke-dasharray="106.81" stroke-dashoffset="106.81" />
+                            </svg>
+                            <span class="sl-ring-label">0/0</span>
+                        </div>
+                        <button type="button" class="sl-icon-btn" title="Verversen" aria-label="Verversen" onclick="event.stopPropagation(); window.dashboardWidgets.playlistOverview._refreshPlaylistOverview(this)">&#x21bb;</button>
+                    </div>
+                </header>
+                <div class="sl-empty-state">
+                    <div class="sl-empty-title">${esc(title)}</div>
+                    <div class="sl-empty-sub">${esc(subtitle)}</div>
+                </div>
+                <footer class="sl-footer">
+                    <span class="sl-footer-stats">0 items</span>
+                    <button type="button" class="sl-open-btn" onclick="if(typeof router!=='undefined') router.navigate('setlist')">Open Setlist →</button>
+                </footer>
+            </div>
+        `;
+    },
+
+    _stepPlaylistItem(delta, btn) {
+        const list = this._lastFlatItems || [];
+        if (list.length === 0) return;
+        const cur = typeof this._lastActiveFlatIdx === 'number' && this._lastActiveFlatIdx >= 0 ? this._lastActiveFlatIdx : 0;
+        const nextIdx = Math.max(0, Math.min(list.length - 1, cur + delta));
+        const target = list[nextIdx];
+        if (!target || !target.playlistUuid) return;
+        this._triggerPlaylistItem(target.playlistUuid, target.rawIndex, btn);
+    },
+
     _renderPlaylistOverview(container, playlists) {
-        let html = '';
-        let totalItems = 0;
-        let activeItemName = '—';
+        const esc = s => (typeof setlistModule !== 'undefined' && setlistModule.escapeHtml)
+            ? setlistModule.escapeHtml(s)
+            : String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+        const flatItems = [];
+        const renderNodes = [];
+        let primaryPlaylistName = '';
 
         playlists.forEach((playlist) => {
+            if (!primaryPlaylistName && playlist.playlistName) {
+                primaryPlaylistName = playlist.playlistName;
+            }
             const items = playlist.data?.items || playlist.items || [];
-            items.forEach((item) => {
+            let currentSection = '';
+            items.forEach((item, rawIndex) => {
                 const isHeader = item.type === 'header';
                 const itemName = item.id?.name || item.name || '';
-                const itemUuid = isHeader ? null : (item.id?.uuid || item.uuid || '');
-                const isActive = itemUuid && playlist.activeItemIds?.includes(itemUuid);
-                let headerBg = 'rgba(255,255,255,0.04)';
-                let headerTextCol = '#ffffff';
-                if (isHeader && item.header_color) {
-                    const r = Math.round(item.header_color.red * 255);
-                    const g = Math.round(item.header_color.green * 255);
-                    const b = Math.round(item.header_color.blue * 255);
-                    headerBg = `rgba(${r}, ${g}, ${b}, 0.3)`;
-                }
-
                 if (isHeader) {
-                    html += `<div class="plo-v2-header-label" style="background: ${headerBg}; color: ${headerTextCol};">${setlistModule.escapeHtml(itemName)}</div>`;
-                } else {
-                    totalItems++;
-                    const presUuid = item.presentation_info?.presentation_uuid || item.target_uuid || '';
-                    const safePresUuid = setlistModule.escapeHtml(presUuid);
-                    if (isActive) activeItemName = itemName;
-
-                    let slideCounterHtml = '';
-                    if (isActive && presUuid && this._playlistOverviewSlidesData && this._playlistOverviewLastPresUuid === presUuid) {
-                        const currentIdx = (this._proPresenterCurrentSlideIdx ?? 0) + 1;
-                        slideCounterHtml = `<span class="plo-v2-slide-counter" data-counter-uuid="${safePresUuid}">${currentIdx}/${this._playlistOverviewSlidesData.length}</span>`;
-                    } else {
-                        slideCounterHtml = `<span class="plo-v2-slide-counter" data-counter-uuid="${safePresUuid}" style="${isActive ? '' : 'display:none;'}"></span>`;
+                    currentSection = itemName;
+                    let dotColor = 'var(--ichtus-orange, #f47920)';
+                    if (item.header_color) {
+                        const r = Math.round((item.header_color.red || 0) * 255);
+                        const g = Math.round((item.header_color.green || 0) * 255);
+                        const b = Math.round((item.header_color.blue || 0) * 255);
+                        if (r + g + b > 30) {
+                            dotColor = `rgb(${r}, ${g}, ${b})`;
+                        }
                     }
-
-                    html += `
-                    <div class="plo-v2-item${isActive ? ' active' : ''}"
-                         data-pres-uuid="${safePresUuid}">
-                        <div class="plo-v2-item-left">
-                            <span class="plo-v2-item-name">${setlistModule.escapeHtml(itemName)}</span>
-                        </div>
-                        <div class="plo-v2-item-right">
-                            ${isActive ? '<span class="plo-v2-now-live">NOW LIVE</span>' : ''}
-                            ${slideCounterHtml}
-                        </div>
-                    </div>`;
+                    renderNodes.push({ kind: 'header', name: itemName, dotColor });
+                    return;
                 }
+                const itemUuid = item.id?.uuid || item.uuid || '';
+                const isActive = Boolean(itemUuid && playlist.activeItemIds?.includes(itemUuid));
+                const presUuid = item.presentation_info?.presentation_uuid || item.target_uuid || '';
+                const entry = {
+                    kind: 'item',
+                    displayIndex: flatItems.length + 1,
+                    playlistUuid: playlist.uuid || playlist.id?.uuid || '',
+                    rawIndex,
+                    name: itemName || 'Untitled',
+                    section: currentSection,
+                    isActive,
+                    presUuid
+                };
+                flatItems.push(entry);
+                renderNodes.push(entry);
             });
         });
 
-        if (!html) html = '<div class="pp-loading">Geen items in playlist</div>';
-        container.innerHTML = html;
-
-        const widgetCard = container.closest('.widget-card');
-        if (widgetCard) {
-            const countEl = widgetCard.querySelector('#plo-v2-item-count');
-            const activeEl = widgetCard.querySelector('#plo-v2-active-name');
-            if (countEl) countEl.textContent = `${totalItems} ITEMS`;
-            if (activeEl) activeEl.textContent = `ACTIVE: ${activeItemName}`;
+        this._lastFlatItems = flatItems;
+        const totalItems = flatItems.length;
+        if (totalItems === 0) {
+            this._renderEmptySetlist(container, primaryPlaylistName || 'Lege playlist', 'Geen items in de actieve playlist');
+            return;
         }
 
-        const activeItem = container.querySelector('.plo-v2-item.active');
-        if (activeItem) {
-            requestAnimationFrame(() => {
-                activeItem.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-            });
+        let activeFlatIdx = flatItems.findIndex(it => it.isActive);
+        const hasLiveActive = activeFlatIdx >= 0;
+        if (activeFlatIdx < 0) activeFlatIdx = 0;
+        this._lastActiveFlatIdx = activeFlatIdx;
+
+        const current = flatItems[activeFlatIdx];
+        const circumference = 2 * Math.PI * 17; // ~106.81
+        const fraction = (activeFlatIdx + 1) / totalItems;
+        const dashOffset = (circumference * (1 - fraction)).toFixed(2);
+
+        let activeSlideText = '';
+        if (hasLiveActive && current.presUuid && this._playlistOverviewSlidesData && this._playlistOverviewLastPresUuid === current.presUuid) {
+            const slideNum = (this._proPresenterCurrentSlideIdx ?? 0) + 1;
+            activeSlideText = `Slide ${slideNum}/${this._playlistOverviewSlidesData.length}`;
+        }
+
+        const metaParts = [];
+        if (current.section) metaParts.push(current.section);
+        if (activeSlideText) metaParts.push(activeSlideText);
+        else metaParts.push(`Item ${activeFlatIdx + 1} van ${totalItems}`);
+        const spotlightMeta = metaParts.join(' · ');
+
+        const rowsHtml = renderNodes.map((node) => {
+            if (node.kind === 'header') {
+                return `
+                    <div class="sl-section-divider" aria-hidden="true">
+                        <span class="sl-section-dot" style="background:${node.dotColor};"></span>
+                        <span class="sl-section-label">${esc(node.name)}</span>
+                        <span class="sl-section-line"></span>
+                    </div>
+                `;
+            }
+
+            const it = node;
+            const safePresUuid = esc(it.presUuid);
+            const safePlUuid = esc(it.playlistUuid);
+            let slideBadge = '';
+            if (it.isActive && it.presUuid && this._playlistOverviewSlidesData && this._playlistOverviewLastPresUuid === it.presUuid) {
+                const curSlide = (this._proPresenterCurrentSlideIdx ?? 0) + 1;
+                slideBadge = `<span class="sl-duration plo-v2-slide-counter" data-counter-uuid="${safePresUuid}">${curSlide}/${this._playlistOverviewSlidesData.length}</span>`;
+            } else {
+                slideBadge = `<span class="sl-duration plo-v2-slide-counter" data-counter-uuid="${safePresUuid}" style="display:none;"></span>`;
+            }
+
+            return `
+                <div class="sl-song-row plo-v2-item${it.isActive ? ' active' : ''}"
+                     data-pres-uuid="${safePresUuid}"
+                     onclick="window.dashboardWidgets.playlistOverview._triggerPlaylistItem('${safePlUuid}', ${it.rawIndex}, this)">
+                    <span class="sl-song-index">${it.displayIndex}</span>
+                    <div class="sl-song-main">
+                        <div class="sl-song-title">${esc(it.name)}</div>
+                    </div>
+                    ${slideBadge}
+                </div>
+            `;
+        }).join('');
+
+        const prevListEl = container.querySelector('.sl-song-list');
+        const savedScrollTop = prevListEl ? prevListEl.scrollTop : 0;
+
+        container.innerHTML = `
+            <div class="sl-shell">
+                <header class="sl-header">
+                    <div class="sl-header-left">
+                        <h2 class="sl-title">Setlist</h2>
+                        <p class="sl-subtitle">${esc(primaryPlaylistName || 'ProPresenter Playlist')}</p>
+                    </div>
+                    <div class="sl-header-actions">
+                        <div class="sl-ring" title="Voortgang in setlist">
+                            <svg viewBox="0 0 40 40" aria-hidden="true">
+                                <circle class="sl-ring-track" cx="20" cy="20" r="17" />
+                                <circle class="sl-ring-fill" cx="20" cy="20" r="17" stroke-dasharray="${circumference.toFixed(2)}" stroke-dashoffset="${dashOffset}" />
+                            </svg>
+                            <span class="sl-ring-label">${activeFlatIdx + 1}/${totalItems}</span>
+                        </div>
+                        <button type="button" class="sl-icon-btn" title="Ververs playlist" aria-label="Ververs playlist" onclick="event.stopPropagation(); window.dashboardWidgets.playlistOverview._refreshPlaylistOverview(this)">&#x21bb;</button>
+                    </div>
+                </header>
+
+                <div class="sl-spotlight">
+                    <div class="sl-spotlight-info">
+                        <div class="sl-spotlight-status">
+                            <span class="sl-status-dot"></span>
+                            <span>${hasLiveActive ? 'LIVE NOW' : 'NEXT UP'}</span>
+                        </div>
+                        <div class="sl-spotlight-title">${esc(current.name)}</div>
+                        <div class="sl-spotlight-meta">${esc(spotlightMeta)}</div>
+                    </div>
+                    <div class="sl-spotlight-controls">
+                        <button type="button" class="sl-nav-btn" ${activeFlatIdx === 0 ? 'disabled' : ''} aria-label="Vorige" onclick="event.stopPropagation(); window.dashboardWidgets.playlistOverview._stepPlaylistItem(-1, this)">&lsaquo;</button>
+                        <button type="button" class="sl-nav-btn" ${activeFlatIdx >= totalItems - 1 ? 'disabled' : ''} aria-label="Volgende" onclick="event.stopPropagation(); window.dashboardWidgets.playlistOverview._stepPlaylistItem(1, this)">&rsaquo;</button>
+                    </div>
+                </div>
+
+                <div class="sl-song-list">
+                    ${rowsHtml}
+                </div>
+
+                <footer class="sl-footer">
+                    <span class="sl-footer-stats">${totalItems} ${totalItems === 1 ? 'item' : 'items'}${primaryPlaylistName ? ' · ' + esc(primaryPlaylistName) : ''}</span>
+                    <button type="button" class="sl-open-btn" onclick="if(typeof router!=='undefined') router.navigate('setlist')">Open Setlist →</button>
+                </footer>
+            </div>
+        `;
+
+        const newListEl = container.querySelector('.sl-song-list');
+        if (newListEl && savedScrollTop > 0) {
+            newListEl.scrollTop = savedScrollTop;
         }
     },
 

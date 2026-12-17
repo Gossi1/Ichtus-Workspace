@@ -594,6 +594,7 @@ const checklistModule = {
         saveChecklist();
         this._pushState({ presets: appState.checklist.presets });
         this.processStateChange();
+        document.dispatchEvent(new CustomEvent('ichtus:checklist-updated'));
     },
 
     // ========================================================================
