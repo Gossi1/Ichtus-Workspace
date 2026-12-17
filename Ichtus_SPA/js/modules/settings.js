@@ -72,6 +72,8 @@ const settingsModule = {
         ndiPreviewQuality: 'medium', // low, medium, high
         clockFormat: '24h', // 12h or 24h
         dateFormat: 'DD-MM-YYYY', // DD-MM-YYYY or MM-DD-YYYY
+        liquidGlass: false,
+        windowBackdrop: 'acrylic', // acrylic, mica, none
         showDebugPanel: false,
         proPresenterIp: '127.0.0.1',
         proPresenterPort: '50001',
@@ -210,6 +212,34 @@ const settingsModule = {
 
         // Apply sidebar visibility
         this.applySidebarVisibility();
+
+        // Apply Liquid Glass UI theme & optional native Windows backdrop
+        this.applyLiquidGlass();
+    },
+
+    applyLiquidGlass() {
+        const enabled = !!this.getSetting('liquidGlass');
+        const isDesktop = !!(window.__ICHTUS_DESKTOP__ || window.__TAURI__);
+        const prefBackdrop = this.getSetting('windowBackdrop') || 'acrylic';
+        const effectiveBackdrop = (enabled && isDesktop) ? prefBackdrop : 'none';
+
+        document.documentElement.classList.toggle('liquid-glass', enabled);
+        document.documentElement.classList.toggle('window-backdrop', effectiveBackdrop !== 'none');
+
+        const isLocalHost = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+        if (isDesktop && isLocalHost) {
+            fetch('/api/window/backdrop', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ mode: effectiveBackdrop })
+            }).catch((err) => {
+                console.warn('window backdrop API failed:', err);
+            });
+        } else if (window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.invoke === 'function') {
+            window.__TAURI__.core.invoke('set_window_backdrop', { mode: effectiveBackdrop }).catch((err) => {
+                console.warn('set_window_backdrop failed:', err);
+            });
+        }
     },
 
     loadAppVersion() {
@@ -410,6 +440,20 @@ const settingsModule = {
 
         const dateSelect = document.getElementById('settings-date-format');
         if (dateSelect) dateSelect.value = this.getSetting('dateFormat');
+
+        const liquidGlassToggle = document.getElementById('settings-liquid-glass');
+        if (liquidGlassToggle) liquidGlassToggle.checked = !!this.getSetting('liquidGlass');
+
+        const backdropRow = document.getElementById('settings-window-backdrop-row');
+        const isDesktop = !!(window.__ICHTUS_DESKTOP__ || window.__TAURI__);
+        const liquidOn = !!this.getSetting('liquidGlass');
+        if (backdropRow) {
+            backdropRow.style.display = (isDesktop && liquidOn) ? '' : 'none';
+        }
+        const backdropSelect = document.getElementById('settings-window-backdrop');
+        if (backdropSelect) {
+            backdropSelect.value = this.getSetting('windowBackdrop') || 'acrylic';
+        }
 
         const clockDesc = document.getElementById('settings-clock-desc');
         if (clockDesc) clockDesc.textContent = __('settings_clock_desc') + ': ' + this.formatTimeSample(14, 30);

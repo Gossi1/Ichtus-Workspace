@@ -12,7 +12,8 @@ use std::thread;
 use std::time::Duration;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::window::{Color, Effect, EffectsBuilder};
+use tauri::{AppHandle, Manager, Theme, WebviewUrl, WebviewWindowBuilder};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppConfig {
@@ -392,6 +393,51 @@ async fn close_worshiptools_login(app: AppHandle) -> Result<String, String> {
     Ok("Geen venster actief".into())
 }
 
+#[tauri::command]
+fn toggle_fullscreen(app: AppHandle) -> Result<bool, String> {
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "Hoofdvenster niet gevonden".to_string())?;
+    let next = !win.is_fullscreen().map_err(|e| e.to_string())?;
+    win.set_fullscreen(next).map_err(|e| e.to_string())?;
+    Ok(next)
+}
+
+#[tauri::command]
+fn set_window_backdrop(app: AppHandle, mode: String) -> Result<String, String> {
+    let win = app
+        .get_webview_window("main")
+        .ok_or_else(|| "Hoofdvenster niet gevonden".to_string())?;
+
+    match mode.as_str() {
+        "acrylic" => {
+            let effects = EffectsBuilder::new()
+                .effect(Effect::Acrylic)
+                .color(Color(18, 18, 18, 175))
+                .build();
+            win.set_effects(Some(effects)).map_err(|e| e.to_string())?;
+            Ok("acrylic".into())
+        }
+        "mica" => {
+            let mica = EffectsBuilder::new().effect(Effect::Mica).build();
+            if win.set_effects(Some(mica)).is_err() {
+                // Fallback to neutral dark Acrylic on Windows 10 where Mica is unavailable
+                let acrylic = EffectsBuilder::new()
+                    .effect(Effect::Acrylic)
+                    .color(Color(18, 18, 18, 175))
+                    .build();
+                win.set_effects(Some(acrylic)).map_err(|e| e.to_string())?;
+                return Ok("acrylic".into());
+            }
+            Ok("mica".into())
+        }
+        _ => {
+            win.set_effects(None).map_err(|e| e.to_string())?;
+            Ok("none".into())
+        }
+    }
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -405,7 +451,7 @@ fn main() {
         
 
 
-        .invoke_handler(tauri::generate_handler![save_mode, check_and_install_update, open_worshiptools_login, close_worshiptools_login])
+        .invoke_handler(tauri::generate_handler![save_mode, check_and_install_update, open_worshiptools_login, close_worshiptools_login, set_window_backdrop, toggle_fullscreen])
         .setup(move |app| {
             let handle = app.handle().clone();
 
@@ -462,6 +508,8 @@ fn main() {
                     .title(if cfg!(debug_assertions) { "Ichtus Workspace [DEV]" } else { "Ichtus Workspace" })
                     .inner_size(1280.0, 800.0)
                     .min_inner_size(900.0, 600.0)
+                    .theme(Some(Theme::Dark))
+                    .transparent(true)
                     .initialization_script(init_script)
                     .build()?;
 

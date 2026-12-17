@@ -13,7 +13,7 @@
     <link rel='apple-touch-icon' href='icons/icon-192.png?v=2.1.0'>
     <link rel='apple-touch-startup-image' href='icons/icon-512.png?v=2.1.0'>
     <!-- Layer 1: Foundation (shared across all Ichtus apps) -->
-    <link rel='stylesheet' href='../assets/css/branding.css?v=2.1.0'>
+    <link rel='stylesheet' href='../assets/css/branding.css?v=2.1.3'>
     
     <!-- Layer 2: App base (always loaded) -->
     <link rel='stylesheet' href='css/base.css?v=1'>
@@ -23,7 +23,7 @@
 
     <link rel='stylesheet' href='css/settings.css?v=1'>
     <link rel='stylesheet' href='css/dashboard.css?v=2'>
-    <link rel='stylesheet' href='css/agenda.css?v=1'>
+    <link rel='stylesheet' href='css/agenda.css?v=3'>
     <link rel='stylesheet' href='css/patchbay.css?v=1'>
     <link rel='stylesheet' href='css/analytics.css?v=1'>
     <link rel='stylesheet' href='css/ndi.css?v=1'>
@@ -34,6 +34,8 @@
     <link rel='stylesheet' href='css/checklist-modern.css'>
     <link rel='stylesheet' href='css/integration.css?v=1'>
     <link rel='stylesheet' href='css/songidassigner.css?v=3'>
+    <!-- Layer 4: Optional Liquid Glass theme (activated via html.liquid-glass) -->
+    <link rel='stylesheet' href='css/liquid-glass.css?v=6'>
     <!-- Critical CSS: splash screen — geladen voor eerste paint -->
     <style>
         #splash-screen {
@@ -62,6 +64,17 @@
     </style>
 </head>
 <body data-app='workspace'>
+
+    <!-- Hidden SVG filter for Chromium/WebView2 Liquid Glass edge refraction -->
+    <svg aria-hidden="true" style="position:fixed;width:0;height:0;pointer-events:none;overflow:hidden;">
+        <defs>
+            <filter id="liquid-glass-refract" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">
+                <feTurbulence type="fractalNoise" baseFrequency="0.012 0.012" numOctaves="2" seed="7" result="noise" />
+                <feGaussianBlur in="noise" stdDeviation="2.5" result="softNoise" />
+                <feDisplacementMap in="SourceGraphic" in2="softNoise" scale="6" xChannelSelector="R" yChannelSelector="G" />
+            </filter>
+        </defs>
+    </svg>
 
     <!-- Splash Screen -->
     <div id="splash-screen">
@@ -110,6 +123,14 @@
                         css = selectors.join(', ') + ' { display: none !important; }';
                         style.textContent = css;
                         document.head.appendChild(style);
+                    }
+                }
+                if (settings.liquidGlass) {
+                    document.documentElement.classList.add('liquid-glass');
+                    var isDesktop = !!(window.__ICHTUS_DESKTOP__ || window.__TAURI__);
+                    var backdrop = settings.windowBackdrop || 'acrylic';
+                    if (isDesktop && backdrop !== 'none') {
+                        document.documentElement.classList.add('window-backdrop');
                     }
                 }
             }
@@ -262,47 +283,47 @@
 
             <div class='sidebar-section-label'>Admin</div>
             <ul class='sidebar-menu'>
-                <li>
-                    <a href='#' onclick="toggleAdminSection(); return false;">
+                <li data-view='integration'>
+                    <a href='#' onclick="router.navigate('integration'); return false;" title='Integratie'>
+                        <div class='sidebar-icon'>
+                            <svg class='sidebar-nav-icon' viewBox='0 0 24 24'>
+                                <path d='M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71'></path>
+                                <path d='M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'></path>
+                            </svg>
+                        </div>
+                        <span class='sidebar-text' data-i18n='nav_integration'>Integratie</span>
+                    </a>
+                </li>
+            </ul>
+        </div>
+
+        <!-- Sidebar Footer: Settings + Expand/Collapse Toggle -->
+        <div class='sidebar-footer'>
+            <ul class='sidebar-menu sidebar-footer-menu'>
+                <li data-view='settings'>
+                    <a href='#' onclick="router.navigate('settings'); return false;" title='Instellingen'>
                         <div class='sidebar-icon'>
                             <svg class='sidebar-nav-icon' viewBox='0 0 24 24'>
                                 <circle cx='12' cy='12' r='3'></circle>
                                 <path d='M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z'></path>
                             </svg>
                         </div>
-                        <span class='sidebar-text' data-i18n='nav_admin'>Admin</span>
-                        <svg class='admin-arrow' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>
-                            <polyline points='9 18 15 12 9 6'></polyline>
-                        </svg>
+                        <span class='sidebar-text' data-i18n='nav_settings'>Instellingen</span>
+                        <span id='badge-settings' class='sidebar-badge hidden' title='Update beschikbaar'>⬆</span>
                     </a>
-                    <div class='sidebar-admin-group'>
-                        <ul class='sidebar-menu'>
-                            <li data-view='settings'>
-                                <a href='#' onclick="router.navigate('settings'); return false;">
-                                    <span class='sidebar-text' data-i18n='nav_settings'>Instellingen</span>
-                                    <span id='badge-settings' class='sidebar-badge hidden' title='Update beschikbaar'>⬆</span>
-                                </a>
-                            </li>
-                            <li data-view='integration'>
-                                <a href='#' onclick="router.navigate('integration'); return false;">
-                                    <span class='sidebar-text' data-i18n='nav_integration'>Integratie</span>
-                                </a>
-                            </li>
-                        </ul>
-                    </div>
                 </li>
             </ul>
-        </div>
 
-        <!-- Toggle Button -->
-        <button class='sidebar-toggle' id='sidebar-toggle' onclick='toggleSidebar()'>
-            <div class='sidebar-toggle-icon'>
-                <svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>
-                    <polyline points='9 18 15 12 9 6'></polyline>
-                </svg>
-            </div>
-            <span class='sidebar-toggle-text'>Inklappen</span>
-        </button>
+            <!-- Toggle Button -->
+            <button class='sidebar-toggle' id='sidebar-toggle' onclick='toggleSidebar()' title='Sidebar in-/uitklappen'>
+                <div class='sidebar-toggle-icon'>
+                    <svg width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>
+                        <polyline points='9 18 15 12 9 6'></polyline>
+                    </svg>
+                </div>
+                <span class='sidebar-toggle-text'>Inklappen</span>
+            </button>
+        </div>
     </nav>
     <script>
     (function(){
@@ -327,45 +348,100 @@
             </div>
 
             <div class='dashboard'>
-                <div class='action-bar'>
-                    <label class='btn-upload btn-label'>
-                        Template laden
-                        <input type='file' id='fileInput' accept='image/*'>
-                    </label>
-                    <button class='btn-load' onclick='agendaModule.fetchTockify()'>Agenda ophalen</button>
-                    <button class='btn-feed-settings' onclick='agendaModule.openFeedModal()' title='Kalender feed URL aanpassen' data-i18n='agenda_btn_feed_settings'>⚙️ Feed URL</button>
-                    <div class='agenda-filename-container' title='Bestandsnaam voor download'>
-                        <span class='filename-prefix'>📁</span>
-                        <input type='text' id='agenda-filename' class='agenda-filename-input' placeholder='Agenda_week_38' spellcheck='false'>
-                        <span class='filename-suffix'>.png</span>
+                <!-- Card 1: Actions & Download -->
+                <div class='action-bar ag-action-card'>
+                    <div class='ag-action-row'>
+                        <div class='ag-action-left'>
+                            <label class='btn-upload btn-label ag-btn-with-icon'>
+                                <svg class='ag-btn-icon' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4'/><polyline points='17 8 12 3 7 8'/><line x1='12' y1='3' x2='12' y2='15'/></svg>
+                                <span>Template laden</span>
+                                <input type='file' id='fileInput' accept='image/*'>
+                            </label>
+                            <div class='ag-split-btn'>
+                                <button class='btn-load ag-btn-with-icon ag-split-main' onclick='agendaModule.fetchTockify()'>
+                                    <svg class='ag-btn-icon' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><polyline points='23 4 23 10 17 10'/><polyline points='1 20 1 14 7 14'/><path d='M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15'/></svg>
+                                    <span>Agenda ophalen</span>
+                                </button>
+                                <button class='btn-load ag-split-addon' onclick='agendaModule.openFeedModal()' title='Kalender feed URL aanpassen' aria-label='Kalender feed URL aanpassen'>
+                                    <svg class='ag-btn-icon' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71'/><path d='M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'/></svg>
+                                </button>
+                            </div>
+                        </div>
+                        <span id='agenda-template-name' class='ag-template-status'>Standaard template</span>
                     </div>
-                    <button class='btn-dl' onclick='agendaModule.downloadImage()'>Download PNG</button>
+
+                    <div class='ag-action-divider'></div>
+
+                    <div class='ag-action-row ag-download-row'>
+                        <div class='agenda-filename-container ag-filename-grow' title='Bestandsnaam voor download'>
+                            <span class='filename-prefix' aria-hidden='true'>
+                                <svg class='ag-btn-icon' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z'/></svg>
+                            </span>
+                            <input type='text' id='agenda-filename' class='agenda-filename-input' placeholder='Agenda_week_38' spellcheck='false'>
+                            <span class='filename-suffix'>.png</span>
+                        </div>
+                        <button class='btn-dl ag-btn-with-icon' onclick='agendaModule.downloadImage()'>
+                            <svg class='ag-btn-icon' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><path d='M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4'/><polyline points='7 10 12 15 17 10'/><line x1='12' y1='15' x2='12' y2='3'/></svg>
+                            <span>Download PNG</span>
+                        </button>
+                    </div>
                 </div>
 
-                <div class='toolbar'>
-                    <div class='tool-group'>
-                        <button class='btn-nav' onclick='agendaModule.changeWeek(-1)'>&#10094; Vorige</button>
-                        <span id='week-label' class='week-label'>Deze Week</span>
-                        <button class='btn-nav' onclick='agendaModule.changeWeek(1)'>Volgende &#10095;</button>
+                <!-- Card 2: Week Switcher, Agenda Items & Collapsible Position/Speakers -->
+                <div class='toolbar ag-controls-card'>
+                    <div class='ag-week-row'>
+                        <div class='ag-week-spacer' aria-hidden='true'></div>
+                        <div class='ag-week-pill'>
+                            <button class='ag-week-btn' onclick='agendaModule.changeWeek(-1)'>&#8249; Vorige</button>
+                            <div class='ag-week-center'>
+                                <span id='week-label' class='week-label'>Deze Week</span>
+                                <span id='week-range-label' class='ag-week-sub'></span>
+                            </div>
+                            <button class='ag-week-btn' onclick='agendaModule.changeWeek(1)'>Volgende &#8250;</button>
+                        </div>
+                        <div class='ag-week-meta'>
+                            <div id='status' class='status-text ag-count-pill'>Klaar voor gebruik</div>
+                        </div>
                     </div>
 
-                    <div class='tool-group center'>
-                        <div id='px-display' class='info-display'>
-                            Positie (px):
-                            X=<input type='number' id='input-x' class='xy-input' value='110'>
-                            Y=<input type='number' id='input-y' class='xy-input' value='290'>
+                    <div class='ag-items-box'>
+                        <div class='ag-items-header'>
+                            <div class='ag-items-heading'>
+                                <strong>AGENDA-ITEMS</strong>
+                                <span class='ag-items-hint'>(klik = aan/uit &middot; potlood = hernoem)</span>
+                            </div>
+                            <div class='ag-items-bulk'>
+                                <button type='button' class='ag-link-btn' onclick='agendaModule.setAllVisible(true)'>Alles aan</button>
+                                <span class='ag-dot-sep'>&middot;</span>
+                                <button type='button' class='ag-link-btn' onclick='agendaModule.setAllVisible(false)'>Alles uit</button>
+                            </div>
                         </div>
-                        <div id='status' class='status-text'>Klaar voor gebruik</div>
-                        
-                        <div class='sunday-controls'>
-                            <label class='toggle-sunday'>
-                                <input type='checkbox' id='hideSpeakers' checked>
-                                Sprekers verbergen (Zondag)
-                            </label>
-                            <input type='text' id='customLabel' value='EREDIENST'>
-                        </div>
+                        <div id='event-selector' class='event-selector ag-event-chips'></div>
+                    </div>
 
-                        <div id='event-selector' class='event-selector'></div>
+                    <div id='ag-advanced-accordion' class='ag-accordion'>
+                        <button type='button' class='ag-accordion-header' onclick='agendaModule.toggleAdvancedPanel()' aria-expanded='false'>
+                            <div class='ag-accordion-title-wrap'>
+                                <svg class='ag-btn-icon ag-gear-icon' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><circle cx='12' cy='12' r='3'/><path d='M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z'/></svg>
+                                <strong>Positie &amp; sprekers</strong>
+                                <span id='ag-advanced-summary' class='ag-accordion-summary'>X: 110, Y: 290 &middot; Sprekers verbergen: Aan</span>
+                            </div>
+                            <svg class='ag-chevron' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' aria-hidden='true'><polyline points='6 9 12 15 18 9'/></svg>
+                        </button>
+                        <div class='ag-accordion-body'>
+                            <div id='px-display' class='info-display'>
+                                Positie (px):
+                                X=<input type='number' id='input-x' class='xy-input' value='110'>
+                                Y=<input type='number' id='input-y' class='xy-input' value='290'>
+                            </div>
+                            <div class='sunday-controls'>
+                                <label class='toggle-sunday'>
+                                    <input type='checkbox' id='hideSpeakers' checked>
+                                    Sprekers verbergen (Zondag)
+                                </label>
+                                <input type='text' id='customLabel' value='EREDIENST'>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -1104,6 +1180,27 @@
                             <select id="settings-date-format" class="form-input select-clean" onchange="settingsModule.setSetting('dateFormat', this.value)">
                                 <option value="DD-MM-YYYY">DD-MM-YYYY (25-12-2024)</option>
                                 <option value="MM-DD-YYYY">MM-DD-YYYY (12-25-2024)</option>
+                            </select>
+                        </div>
+                        <div class="settings-control-item">
+                            <div class="settings-control-info">
+                                <label>✨ Liquid Glass Thema</label>
+                                <span class="control-desc">Transparante glazen panelen met refractie en diepte-achtergrond</span>
+                            </div>
+                            <label class="toggle-item-switch">
+                                <input id="settings-liquid-glass" type="checkbox" onchange="settingsModule.setSetting('liquidGlass', this.checked)">
+                                <span class="toggle-slider-engine"></span>
+                            </label>
+                        </div>
+                        <div id="settings-window-backdrop-row" class="settings-control-item" style="display: none;">
+                            <div class="settings-control-info">
+                                <label>🪟 Windows Venster Glas</label>
+                                <span class="control-desc">Laat het Windows bureaublad door het app-venster heen schijnen (alleen desktop)</span>
+                            </div>
+                            <select id="settings-window-backdrop" class="form-input select-clean" onchange="settingsModule.setSetting('windowBackdrop', this.value)">
+                                <option value="acrylic">Acrylic (Sterk glas)</option>
+                                <option value="mica">Mica (Subtiel Win11)</option>
+                                <option value="none">Uit (Alleen app-achtergrond)</option>
                             </select>
                         </div>
                     </div>
@@ -2491,7 +2588,7 @@
         console.log('[DASHBOARD] Sub-modules loaded:', Object.keys(w).join(', ') || 'none');
     })();
     </script>
-    <script src='js/modules/agenda.js'></script>
+    <script src='js/modules/agenda.js?v=2'></script>
     <script src='js/modules/checklist.js'></script>
     <script src='js/modules/setlist.js?v=16'></script>
     <script src='js/modules/wt-services.js?v=5'></script>
@@ -2504,7 +2601,7 @@
     <script src='js/modules/songidassigner.js'></script>
     <script src='js/ws-client.js'></script>
     <script src='js/modules/update-popup.js?v=1'></script>
-    <script src='js/app.js'></script>
+    <script src='js/app.js?v=3'></script>
 
 <!-- Server-side update popup (matches Ichtus liquid-glass theme, system fonts) -->
 <div id='ichtus-update-modal' class='ichtus-update-modal hidden' role='dialog' aria-modal='true' aria-labelledby='ichtus-update-title'>
@@ -2668,7 +2765,7 @@
     line-height: 1.4; display: flex; flex-direction: column; gap: 3px;
 }
 .ichtus-update-changelog-list li:last-child { border-bottom: none; }
-.ichtus-update-changelog-list .up-commit-subject { color: var(--text-main, #f9f9f7); }
+.ichtus-update-changelog-list .up-commit-subject { color: var(--text-main, #f9f9f7); white-space: pre-line; }
 .ichtus-update-changelog-list .up-commit-meta { font-size: 0.72rem; display: flex; gap: 10px; opacity: 0.7; }
 .up-commit-hash { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; color: #ffb37a; }
 .up-changelog-empty { color: var(--text-muted, #9ca3af); }

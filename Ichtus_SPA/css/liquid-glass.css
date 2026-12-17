@@ -1,0 +1,325 @@
+/* ==========================================================================
+   LIQUID GLASS THEME — Optional GPU-accelerated Liquid Glass layer
+   Activated only when <html class="liquid-glass"> is set via Settings.
+   When <html class="liquid-glass window-backdrop"> is also set (Tauri desktop),
+   the root canvas becomes translucent so Windows 11 Acrylic / Mica shines through.
+   ========================================================================== */
+
+html.liquid-glass {
+  /* ═══ Liquid Glass Design Tokens (Neutral Greyscale Transparent Glass) ═══ */
+  --bg-main: #121212;
+  --text-main: #f5f5f5;
+  --text-primary: #ffffff;
+  --text-muted: rgba(255, 255, 255, 0.68);
+  --glass-bg: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.075) 0%,
+    rgba(24, 24, 24, 0.38) 55%,
+    rgba(255, 255, 255, 0.04) 100%
+  );
+  --glass-bg-hover: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.11) 0%,
+    rgba(32, 32, 32, 0.45) 55%,
+    rgba(255, 255, 255, 0.065) 100%
+  );
+  --glass-bg-button: rgba(255, 255, 255, 0.07);
+  --glass-bg-button-hover: rgba(255, 255, 255, 0.13);
+  --glass-bg-elevated: rgba(34, 34, 34, 0.56);
+  --glass-bg-subtle: rgba(255, 255, 255, 0.035);
+
+  --glass-border: rgba(255, 255, 255, 0.15);
+  --glass-border-hover: rgba(255, 255, 255, 0.28);
+  --glass-border-subtle: rgba(255, 255, 255, 0.10);
+  --glass-border-moderate: rgba(255, 255, 255, 0.18);
+  --glass-border-input: rgba(255, 255, 255, 0.18);
+
+  --fluid-blur: blur(20px) saturate(115%) brightness(1.03);
+  --liquid-blur-heavy: blur(28px) saturate(120%) brightness(1.04);
+  --liquid-specular:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05),
+    inset 1px 0 0 rgba(255, 255, 255, 0.08);
+  --liquid-shadow:
+    0 10px 32px rgba(0, 0, 0, 0.34),
+    0 2px 8px rgba(0, 0, 0, 0.22);
+  --liquid-shadow-hover:
+    0 14px 38px rgba(0, 0, 0, 0.42),
+    0 4px 12px rgba(0, 0, 0, 0.26);
+  --liquid-spring: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --modal-bg: rgba(22, 22, 22, 0.68);
+  --modal-bg-solid: rgba(22, 22, 22, 0.80);
+  --context-menu-bg: rgba(24, 24, 24, 0.76);
+  --input-bg: rgba(0, 0, 0, 0.26);
+  --radius-card: 18px;
+  --radius-button: 12px;
+}
+
+/* ==================== AMBIENT BACKDROP (Layer 1) ==================== */
+/* Pure neutral dark greyscale gradient — zero blue tint */
+html.liquid-glass {
+  overflow-x: clip !important;
+  background-color: #121212;
+  background-image:
+    radial-gradient(70% 45% at 50% 0%, rgba(255, 255, 255, 0.045) 0%, transparent 70%),
+    linear-gradient(180deg, #171717 0%, #121212 55%, #0e0e0e 100%);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+
+html.liquid-glass body {
+  overflow-x: clip !important;
+  overflow-y: visible !important;
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+/* ==================== NATIVE WINDOWS BACKDROP (Layer 2 — Tauri) ==================== */
+/* Neutral greyscale translucent veil so Windows 11 Acrylic / Mica shines through cleanly */
+html.liquid-glass.window-backdrop {
+  background-color: transparent !important;
+  background-image:
+    linear-gradient(180deg, rgba(18, 18, 18, 0.58) 0%, rgba(14, 14, 14, 0.54) 100%);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+
+html.liquid-glass.window-backdrop body {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+/* Make main container & all active views transparent so the backdrop is seamless on scroll */
+html.liquid-glass .main-content,
+html.liquid-glass .app-view,
+html.liquid-glass .app-view.active,
+html.liquid-glass #view-agenda,
+html.liquid-glass #view-analytics,
+html.liquid-glass #view-dashboard,
+html.liquid-glass #view-ndi,
+html.liquid-glass #view-setlist,
+html.liquid-glass #view-stagebuilder,
+html.liquid-glass #view-settings.active,
+html.liquid-glass #view-integration.active {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+/* ==================== SIDEBAR — FLOATING LIQUID GLASS RAIL ==================== */
+html.liquid-glass .ichtus-sidebar {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.065) 0%,
+    rgba(20, 20, 20, 0.50) 50%,
+    rgba(255, 255, 255, 0.045) 100%
+  ) !important;
+  /* Avoid SVG feTurbulence filter on the sidebar so width collapse/expand stays 60fps */
+  backdrop-filter: var(--fluid-blur);
+  -webkit-backdrop-filter: var(--fluid-blur);
+  border-right: 1px solid rgba(255, 255, 255, 0.15) !important;
+  box-shadow:
+    inset -1px 0 0 rgba(255, 255, 255, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.20),
+    6px 0 28px rgba(0, 0, 0, 0.38);
+}
+
+html.liquid-glass .sidebar-brand {
+  border-bottom-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+html.liquid-glass .sidebar-menu li,
+html.liquid-glass .sidebar-menu li a,
+html.liquid-glass .sidebar-section-label {
+  color: rgba(245, 245, 245, 0.88);
+}
+
+html.liquid-glass .sidebar-menu li {
+  border-radius: 12px;
+  transition:
+    background 0.25s var(--liquid-spring),
+    box-shadow 0.25s var(--liquid-spring),
+    transform 0.25s var(--liquid-spring);
+}
+
+html.liquid-glass .sidebar-menu li:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+html.liquid-glass .sidebar-menu li.active {
+  background: linear-gradient(
+    135deg,
+    rgba(244, 121, 32, 0.32) 0%,
+    rgba(244, 121, 32, 0.14) 100%
+  );
+  border: 1px solid rgba(244, 121, 32, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 4px 16px rgba(244, 121, 32, 0.22);
+}
+
+html.liquid-glass .sidebar-toggle {
+  background: transparent !important;
+  border: 1px solid rgba(255, 255, 255, 0.13) !important;
+  box-shadow: none !important;
+}
+
+html.liquid-glass .sidebar-toggle:hover {
+  background: rgba(255, 255, 255, 0.07) !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+/* ==================== CORE GLASS CARDS & PANELS ==================== */
+html.liquid-glass .glass-matte,
+html.liquid-glass .action-bar,
+html.liquid-glass .toolbar,
+html.liquid-glass .settings-panel-block,
+html.liquid-glass .canvas-wrapper,
+html.liquid-glass .dash-widget,
+html.liquid-glass .widget-card,
+html.liquid-glass .metric-card {
+  background: var(--glass-bg) !important;
+  backdrop-filter: var(--fluid-blur) !important;
+  -webkit-backdrop-filter: var(--fluid-blur) !important;
+  border: 1px solid var(--glass-border) !important;
+  border-radius: var(--radius-card);
+  box-shadow: var(--liquid-specular), var(--liquid-shadow) !important;
+  transition:
+    background 0.3s var(--liquid-spring),
+    border-color 0.3s var(--liquid-spring),
+    box-shadow 0.3s var(--liquid-spring),
+    transform 0.3s var(--liquid-spring);
+}
+
+html.liquid-glass .glass-matte:hover,
+html.liquid-glass .metric-card:hover {
+  background: var(--glass-bg-hover) !important;
+  border-color: var(--glass-border-hover) !important;
+  box-shadow: var(--liquid-specular), var(--liquid-shadow-hover) !important;
+  transform: translateY(-2px);
+}
+
+html.liquid-glass .settings-control-item,
+html.liquid-glass .mic-card,
+html.liquid-glass .sunday-controls,
+html.liquid-glass .event-selector {
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  border-radius: 13px;
+}
+
+html.liquid-glass .settings-control-item:hover,
+html.liquid-glass .mic-card:hover {
+  background: rgba(255, 255, 255, 0.075) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+}
+
+/* ==================== MODALS, POPUPS & FLOATING OVERLAYS ==================== */
+html.liquid-glass .modal-content,
+html.liquid-glass .update-popup-card,
+html.liquid-glass .context-menu,
+html.liquid-glass .toast-notification {
+  background: linear-gradient(
+    145deg,
+    rgba(36, 36, 36, 0.72) 0%,
+    rgba(20, 20, 20, 0.78) 100%
+  ) !important;
+  backdrop-filter: var(--liquid-blur-heavy) url(#liquid-glass-refract) !important;
+  -webkit-backdrop-filter: var(--liquid-blur-heavy) !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.30),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    0 20px 56px rgba(0, 0, 0, 0.55) !important;
+}
+
+/* ==================== BUTTONS, INPUTS & PILLS ==================== */
+html.liquid-glass button,
+html.liquid-glass .btn-label,
+html.liquid-glass .btn-nav {
+  border-radius: var(--radius-button);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), 0 2px 8px rgba(0, 0, 0, 0.22);
+  transition:
+    transform 0.25s var(--liquid-spring),
+    background 0.25s var(--liquid-spring),
+    box-shadow 0.25s var(--liquid-spring),
+    border-color 0.25s var(--liquid-spring),
+    filter 0.25s var(--liquid-spring);
+}
+
+html.liquid-glass button:hover,
+html.liquid-glass .btn-label:hover,
+html.liquid-glass .btn-nav:hover {
+  transform: translateY(-1px) scale(1.01);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30), 0 6px 16px rgba(0, 0, 0, 0.30);
+}
+
+html.liquid-glass button:active,
+html.liquid-glass .btn-label:active,
+html.liquid-glass .btn-nav:active {
+  transform: translateY(0) scale(0.985);
+}
+
+html.liquid-glass input[type="text"],
+html.liquid-glass input[type="password"],
+html.liquid-glass input[type="number"],
+html.liquid-glass input[type="url"],
+html.liquid-glass select,
+html.liquid-glass textarea,
+html.liquid-glass .form-input {
+  background: rgba(0, 0, 0, 0.30);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35), 0 1px 0 rgba(255, 255, 255, 0.06);
+  border-radius: 10px;
+}
+
+html.liquid-glass input:focus,
+html.liquid-glass select:focus,
+html.liquid-glass textarea:focus,
+html.liquid-glass .form-input:focus {
+  border-color: rgba(244, 121, 32, 0.7);
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.35),
+    0 0 0 3px rgba(244, 121, 32, 0.22);
+}
+
+/* Subtle glass scrollbar */
+html.liquid-glass ::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.18);
+}
+
+html.liquid-glass ::-webkit-scrollbar-thumb {
+  background: rgba(244, 121, 32, 0.65);
+  border-radius: 6px;
+}
+
+html.liquid-glass ::-webkit-scrollbar-thumb:hover {
+  background: rgba(244, 121, 32, 0.9);
+}
+
+/* ==================== ACCESSIBILITY FALLBACKS ==================== */
+@media (prefers-reduced-transparency: reduce) {
+  html.liquid-glass .ichtus-sidebar,
+  html.liquid-glass .glass-matte,
+  html.liquid-glass .action-bar,
+  html.liquid-glass .toolbar,
+  html.liquid-glass .settings-panel-block,
+  html.liquid-glass .modal-content {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: rgba(22, 24, 30, 0.96) !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.liquid-glass * {
+    transition-duration: 0.01ms !important;
+  }
+}

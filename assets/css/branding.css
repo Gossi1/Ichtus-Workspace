@@ -168,9 +168,10 @@ h1, h2, h3, .heading-font {
     display: flex;
     flex-direction: column;
     width: 260px;
-    transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: width 0.26s cubic-bezier(0.22, 1, 0.36, 1);
     overflow: hidden;
     flex-shrink: 0;
+    contain: layout style;
 }
 
 .ichtus-sidebar.collapsed {
@@ -271,13 +272,20 @@ h1, h2, h3, .heading-font {
     text-transform: uppercase;
     letter-spacing: 0.1em;
     white-space: nowrap;
-    overflow: visible;
+    overflow: hidden;
+    max-height: 32px;
+    opacity: 1;
     flex-shrink: 0;
     font-family: 'Blockprint', sans-serif;
+    transition: max-height 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease, padding 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .ichtus-sidebar.collapsed .sidebar-section-label {
-    display: none;
+    max-height: 0;
+    opacity: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    pointer-events: none;
 }
 
 /* Menu */
@@ -352,50 +360,81 @@ h1, h2, h3, .heading-font {
     filter: invert(1);
 }
 
-/* Text */
+/* Text — fade opacity only (no width reflow jitter while sidebar animates) */
 .sidebar-text {
     font-family: 'PMN Caecilia', serif;
     font-size: 14px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    transition: opacity 0.2s ease, width 0.2s ease;
+    transition: opacity 0.16s ease;
     opacity: 1;
 }
 
 .ichtus-sidebar.collapsed .sidebar-text {
     opacity: 0;
-    width: 0;
-    overflow: hidden;
+    pointer-events: none;
 }
 
-/* Toggle button */
+/* Sidebar Footer: pinned Settings + outlined Expand/Collapse toggle */
+.sidebar-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px 8px 14px;
+    flex-shrink: 0;
+}
+
+.sidebar-footer-menu {
+    padding: 0;
+    margin: 0;
+}
+
+.sidebar-footer-menu a {
+    border-left: none;
+}
+
+/* Toggle button — clean subtle rounded outline, synced smoothly with sidebar width */
 .sidebar-toggle {
     display: flex;
     align-items: center;
-    gap: 0;
-    height: 48px;
-    padding: 0 8px;
-    border: none;
-    border-top: 1px solid #3a3a3c;
-    background: none;
-    color: #888;
+    justify-content: flex-start;
+    gap: 4px;
+    height: 42px;
+    width: calc(100% - 12px);
+    margin: 0 6px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 12px;
+    background: transparent;
+    color: #9a9a9a;
     cursor: pointer;
     flex-shrink: 0;
-    transition: background 0.15s ease, color 0.15s ease;
-    width: 100%;
+    overflow: hidden;
+    transition:
+        width 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+        background 0.18s ease,
+        color 0.18s ease,
+        border-color 0.18s ease;
     font-family: 'PMN Caecilia', serif;
+    box-shadow: none;
 }
 
 .sidebar-toggle:hover {
-    background: rgba(255, 255, 255, 0.05);
-    color: #aaa;
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.22);
+    color: #e5e5e5;
+    transform: none;
+}
+
+.ichtus-sidebar.collapsed .sidebar-toggle {
+    width: 42px;
 }
 
 .sidebar-toggle-icon {
-    width: 54px;
-    min-width: 54px;
-    height: 48px;
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -403,7 +442,7 @@ h1, h2, h3, .heading-font {
 }
 
 .sidebar-toggle-icon svg {
-    transition: transform 0.3s ease;
+    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .ichtus-sidebar:not(.collapsed) .sidebar-toggle-icon svg {
@@ -414,13 +453,13 @@ h1, h2, h3, .heading-font {
     font-family: 'PMN Caecilia', serif;
     font-size: 13px;
     white-space: nowrap;
-    transition: opacity 0.2s ease, width 0.2s ease;
+    opacity: 1;
+    transition: opacity 0.15s ease;
 }
 
 .ichtus-sidebar.collapsed .sidebar-toggle-text {
     opacity: 0;
-    width: 0;
-    overflow: hidden;
+    pointer-events: none;
 }
 
 /* Admin expandable section */
@@ -494,7 +533,7 @@ h1, h2, h3, .heading-font {
 /* Body margin */
 body {
     margin-left: 260px;
-    transition: margin-left 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: margin-left 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 body.sidebar-collapsed {

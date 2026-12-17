@@ -1,12 +1,12 @@
 use axum::{
     extract::State,
-    http::{header, HeaderValue, Method},
+    http::{header, HeaderMap, HeaderValue, Method, StatusCode},
     response::IntoResponse,
     routing::{any, get, post},
     Json, Router,
 };
 use chrono::Utc;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     path::PathBuf,
     sync::{
@@ -80,6 +80,111 @@ async fn health_handler(State(state): State<ServerState>) -> impl IntoResponse {
         requests_served: count,
         timestamp: Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
     })
+}
+
+fn is_local_request(headers: &HeaderMap) -> bool {
+    let host = headers
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    host.starts_with("localhost:")
+        || host == "localhost"
+        || host.starts_with("127.0.0.1:")
+        || host == "127.0.0.1"
+}
+
+#[derive(Deserialize)]
+struct BackdropRequest {
+    mode: String,
+}
+
+async fn window_fullscreen_handler(
+    State(state): State<ServerState>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    use tauri::Manager;
+    if !is_local_request(&headers) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({ "error": "Alleen lokaal toegestaan" })),
+        );
+    }
+    let Some(ref handle) = state.app_handle else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": "Geen Tauri venster" })),
+        );
+    };
+    let Some(win) = handle.get_webview_window("main") else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": "Hoofdvenster niet gevonden" })),
+        );
+    };
+    let current = win.is_fullscreen().unwrap_or(false);
+    let next = !current;
+    if let Err(e) = win.set_fullscreen(next) {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({ "error": e.to_string() })),
+        );
+    }
+    (StatusCode::OK, Json(serde_json::json!({ "fullscreen": next })))
+}
+
+async fn window_backdrop_handler(
+    State(state): State<ServerState>,
+    headers: HeaderMap,
+    Json(payload): Json<BackdropRequest>,
+) -> impl IntoResponse {
+    use tauri::window::{Color, Effect, EffectsBuilder};
+    use tauri::Manager;
+    if !is_local_request(&headers) {
+        return (
+            StatusCode::FORBIDDEN,
+            Json(serde_json::json!({ "error": "Alleen lokaal toegestaan" })),
+        );
+    }
+    let Some(ref handle) = state.app_handle else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": "Geen Tauri venster" })),
+        );
+    };
+    let Some(win) = handle.get_webview_window("main") else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": "Hoofdvenster niet gevonden" })),
+        );
+    };
+    let applied = match payload.mode.as_str() {
+        "acrylic" => {
+            let effects = EffectsBuilder::new()
+                .effect(Effect::Acrylic)
+                .color(Color(18, 18, 18, 175))
+                .build();
+            let _ = win.set_effects(Some(effects));
+            "acrylic"
+        }
+        "mica" => {
+            let mica = EffectsBuilder::new().effect(Effect::Mica).build();
+            if win.set_effects(Some(mica)).is_err() {
+                let acrylic = EffectsBuilder::new()
+                    .effect(Effect::Acrylic)
+                    .color(Color(18, 18, 18, 175))
+                    .build();
+                let _ = win.set_effects(Some(acrylic));
+                "acrylic"
+            } else {
+                "mica"
+            }
+        }
+        _ => {
+            let _ = win.set_effects(None);
+            "none"
+        }
+    };
+    (StatusCode::OK, Json(serde_json::json!({ "mode": applied })))
 }
 
 #[cfg(debug_assertions)]
@@ -288,6 +393,9 @@ pub async fn start_axum_server(
     let app = Router::new()
         // Fase 4.1: Native Rust health endpoint
         .route("/api/health", get(health_handler))
+        // Desktop window controls (localhost only)
+        .route("/api/window/fullscreen", post(window_fullscreen_handler))
+        .route("/api/window/backdrop", post(window_backdrop_handler))
         // Fase 4.2: Native Rust ProPresenter proxy (/api/pro/* -> http://<proHost>:<proPort>/v1/*)
         .route("/api/pro/{*path}", any(propresenter::pro_proxy_handler))
         // Fase 4.4: Native Rust NDI discovery (/api/ndi/sources)

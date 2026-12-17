@@ -52,6 +52,7 @@ const agendaModule = {
                 const v = parseInt(inputX.value, 10);
                 appState.agenda.logicalX = Number.isFinite(v) ? v : 0;
                 this.updateElementPercentPosition();
+                this.updateAdvancedSummary();
                 saveAgenda();
             });
         }
@@ -61,6 +62,7 @@ const agendaModule = {
                 const v = parseInt(inputY.value, 10);
                 appState.agenda.logicalY = Number.isFinite(v) ? v : 0;
                 this.updateElementPercentPosition();
+                this.updateAdvancedSummary();
                 saveAgenda();
             });
         }
@@ -110,19 +112,32 @@ const agendaModule = {
             this.applyScaleForCanvas();
         };
 
+        // Restore template name badge if a custom template was uploaded
+        const tplNameEl = document.getElementById('agenda-template-name');
+        if (tplNameEl) {
+            const savedName = localStorage.getItem('ichtus_template_name');
+            if (savedName && localStorage.getItem('ichtus_template')) {
+                tplNameEl.textContent = savedName;
+            }
+        }
+
         // File input handler
         if (fileInput) {
             fileInput.addEventListener('change', (e) => {
+                const file = e.target.files && e.target.files[0];
+                if (!file) return;
                 const reader = new FileReader();
                 reader.onload = (ev) => {
                     this.img.src = ev.target.result;
+                    if (tplNameEl) tplNameEl.textContent = file.name;
                     try {
                         localStorage.setItem('ichtus_template', ev.target.result);
+                        localStorage.setItem('ichtus_template_name', file.name);
                     } catch (err) {
                         console.warn(__('agenda_image_too_large'));
                     }
                 };
-                reader.readAsDataURL(e.target.files[0]);
+                reader.readAsDataURL(file);
             });
         }
 
@@ -175,6 +190,8 @@ const agendaModule = {
             });
         }
         this.updateFilenameField();
+        this.updateWeekDisplay();
+        this.updateAdvancedSummary();
 
         this.initialized = true;
     },
@@ -335,12 +352,118 @@ const agendaModule = {
         agendaGroup.style.top  = pctY + '%';
     },
 
-    changeWeek(direction) {
-        appState.agenda.weekOffset += direction;
+    updateWeekDisplay() {
+        const offset = (typeof appState !== 'undefined' && appState.agenda && typeof appState.agenda.weekOffset === 'number')
+            ? appState.agenda.weekOffset
+            : 0;
         const weekLabel = document.getElementById('week-label');
         if (weekLabel) {
-            weekLabel.innerText = appState.agenda.weekOffset === 0 ? __('agenda_this_week') : `${__('agenda_week')} ${appState.agenda.weekOffset}`;
+            if (offset === 0) {
+                weekLabel.innerText = __('agenda_this_week');
+            } else if (offset === 1) {
+                weekLabel.innerText = 'Volgende week';
+            } else if (offset === -1) {
+                weekLabel.innerText = 'Vorige week';
+            } else {
+                const sign = offset > 0 ? `+${offset}` : `${offset}`;
+                weekLabel.innerText = `${__('agenda_week')} ${sign}`;
+            }
         }
+
+        const rangeEl = document.getElementById('week-range-label');
+        if (rangeEl) {
+            const now = new Date();
+            const day = now.getDay();
+            const diffToMon = now.getDate() - day + (day === 0 ? -6 : 1);
+            const mon = new Date(now.getFullYear(), now.getMonth(), diffToMon + offset * 7);
+            const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+            const months = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+            const weekNum = this.getISOWeek(mon);
+            const rangeStr = mon.getMonth() === sun.getMonth()
+                ? `${mon.getDate()}–${sun.getDate()} ${months[sun.getMonth()]}`
+                : `${mon.getDate()} ${months[mon.getMonth()]}–${sun.getDate()} ${months[sun.getMonth()]}`;
+            rangeEl.textContent = `Week ${weekNum} · ${rangeStr}`;
+        }
+    },
+
+    toggleAdvancedPanel() {
+        const acc = document.getElementById('ag-advanced-accordion');
+        if (!acc) return;
+        const isOpen = acc.classList.toggle('open');
+        const btn = acc.querySelector('.ag-accordion-header');
+        if (btn) btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    },
+
+    updateAdvancedSummary() {
+        const el = document.getElementById('ag-advanced-summary');
+        if (!el) return;
+        const x = appState.agenda.logicalX;
+        const y = appState.agenda.logicalY;
+        const hide = appState.agenda.hideSpeakers !== false;
+        el.textContent = `X: ${x}, Y: ${y} · Sprekers verbergen: ${hide ? 'Aan' : 'Uit'}`;
+    },
+
+    setAllVisible(visible) {
+        if (!Array.isArray(appState.agenda.allEvents)) return;
+        appState.agenda.allEvents.forEach(e => { e.visible = !!visible; });
+        appState.agenda.hiddenEvents = appState.agenda.allEvents
+            .filter(e => !e.visible)
+            .map(e => e.id);
+        saveAgenda();
+        this.render();
+    },
+
+    startInlineRename(eventId, chipEl, titleSpan) {
+        const event = appState.agenda.allEvents.find(e => e.id === eventId);
+        if (!event || chipEl.querySelector('.ag-chip-input')) return;
+
+        const currentText = event.currentDisplayTitle || event.summary || '';
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'ag-chip-input';
+        input.value = currentText;
+        input.setAttribute('aria-label', 'Hernoem agenda-item');
+
+        let finished = false;
+        const commit = (save) => {
+            if (finished) return;
+            finished = true;
+            if (save) {
+                const next = input.value.trim();
+                if (!appState.agenda.customTitles) appState.agenda.customTitles = {};
+                if (!next || next === event.summary) {
+                    delete event.customTitle;
+                    delete appState.agenda.customTitles[eventId];
+                } else {
+                    event.customTitle = next;
+                    appState.agenda.customTitles[eventId] = next;
+                }
+                saveAgenda();
+            }
+            this.render();
+        };
+
+        input.addEventListener('keydown', (ev) => {
+            ev.stopPropagation();
+            if (ev.key === 'Enter') {
+                ev.preventDefault();
+                commit(true);
+            } else if (ev.key === 'Escape') {
+                ev.preventDefault();
+                commit(false);
+            }
+        });
+        input.addEventListener('click', (ev) => ev.stopPropagation());
+        input.addEventListener('blur', () => commit(true));
+
+        titleSpan.replaceWith(input);
+        input.focus();
+        input.select();
+    },
+
+    changeWeek(direction) {
+        appState.agenda.weekOffset += direction;
+        this.updateWeekDisplay();
         saveAgenda();
         this.fetchTockify();
     },
@@ -881,10 +1004,11 @@ const agendaModule = {
         // persistence lives in onHideSpeakersChange() / onCustomLabelInput()
         // so each user edit saves exactly once. No saveState() here.
 
-        // Populate event-selector with toggle checkboxes
+        // Populate event-selector with toggle chips + pencil edit buttons
         const container = document.getElementById('event-selector');
         if (container) {
-            container.innerHTML = '<strong>Zichtbaar (Klik op titel om te hernoemen):</strong>';
+            container.innerHTML = '';
+            const customTitles = (appState.agenda && appState.agenda.customTitles) || {};
 
             appState.agenda.allEvents.forEach(e => {
                 const isSunday = e.date.getDay() === 0;
@@ -898,26 +1022,49 @@ const agendaModule = {
                 let displayTitle = e.summary;
                 const isTargetService = isSunday && (timeVal >= 9.5 && timeVal <= 10.5) && !isExcluded;
 
-                if (e.isOverridden || (hideSpeakers && isTargetService)) {
+                if (e.customTitle || customTitles[e.id]) {
+                    displayTitle = e.customTitle || customTitles[e.id];
+                    e.customTitle = displayTitle;
+                } else if (e.isOverridden || (hideSpeakers && isTargetService)) {
                     displayTitle = (customLabel || '').trim();
                 }
 
                 e.currentDisplayTitle = displayTitle;
 
-                const label = document.createElement('label');
-                label.className = 'toggle-item';
+                const chip = document.createElement('div');
+                chip.className = 'toggle-item' + (e.visible ? '' : ' is-hidden');
+
+                const mainBtn = document.createElement('label');
+                mainBtn.className = 'ag-chip-main';
+
                 const checkbox = document.createElement('input');
                 checkbox.type = 'checkbox';
                 checkbox.checked = e.visible;
                 checkbox.addEventListener('change', () => agendaModule.toggleEvent(e.id));
+
                 const span = document.createElement('span');
+                span.className = 'ag-chip-title';
                 span.textContent = displayTitle;
-                span.style.cursor = 'pointer';
-                if (e.isOverridden) span.style.color = 'var(--ichtus-orange)';
-                span.addEventListener('click', () => agendaModule.manualSwap(e.id));
-                label.appendChild(checkbox);
-                label.appendChild(span);
-                container.appendChild(label);
+                if (e.isOverridden || e.customTitle) span.style.color = 'var(--ichtus-orange)';
+
+                mainBtn.appendChild(checkbox);
+                mainBtn.appendChild(span);
+
+                const editBtn = document.createElement('button');
+                editBtn.type = 'button';
+                editBtn.className = 'ag-chip-edit';
+                editBtn.title = 'Hernoem item';
+                editBtn.setAttribute('aria-label', `Hernoem ${displayTitle}`);
+                editBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`;
+                editBtn.addEventListener('click', (ev) => {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    agendaModule.startInlineRename(e.id, chip, span);
+                });
+
+                chip.appendChild(mainBtn);
+                chip.appendChild(editBtn);
+                container.appendChild(chip);
             });
         }
 
@@ -974,6 +1121,8 @@ const agendaModule = {
             if (status) status.innerText = __('agenda_no_items');
         }
         this.updateFilenameField();
+        this.updateWeekDisplay();
+        this.updateAdvancedSummary();
     },
 
     downloadImage() {
@@ -1208,6 +1357,7 @@ const agendaModule = {
             agendaModule.updateElementPercentPosition();
             if (inputXEl) inputXEl.value = x;
             if (inputYEl) inputYEl.value = y;
+            agendaModule.updateAdvancedSummary();
             if (pxDisplayEl && !inputXEl && !inputYEl) {
                 pxDisplayEl.innerText = `Positie: X=${x}, Y=${y}`;
             }
