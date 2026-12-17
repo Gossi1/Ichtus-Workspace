@@ -13,7 +13,7 @@
     <link rel='apple-touch-icon' href='icons/icon-192.png?v=2.1.0'>
     <link rel='apple-touch-startup-image' href='icons/icon-512.png?v=2.1.0'>
     <!-- Layer 1: Foundation (shared across all Ichtus apps) -->
-    <link rel='stylesheet' href='../assets/css/branding.css?v=2.1.3'>
+    <link rel='stylesheet' href='../assets/css/branding.css?v=2.1.8'>
     
     <!-- Layer 2: App base (always loaded) -->
     <link rel='stylesheet' href='css/base.css?v=1'>
@@ -21,9 +21,9 @@
     
     <!-- Layer 3: Page-specific styles -->
 
-    <link rel='stylesheet' href='css/settings.css?v=1'>
+    <link rel='stylesheet' href='css/settings.css?v=2'>
     <link rel='stylesheet' href='css/dashboard.css?v=2'>
-    <link rel='stylesheet' href='css/agenda.css?v=3'>
+    <link rel='stylesheet' href='css/agenda.css?v=6'>
     <link rel='stylesheet' href='css/patchbay.css?v=1'>
     <link rel='stylesheet' href='css/analytics.css?v=1'>
     <link rel='stylesheet' href='css/ndi.css?v=1'>
@@ -35,7 +35,7 @@
     <link rel='stylesheet' href='css/integration.css?v=1'>
     <link rel='stylesheet' href='css/songidassigner.css?v=3'>
     <!-- Layer 4: Optional Liquid Glass theme (activated via html.liquid-glass) -->
-    <link rel='stylesheet' href='css/liquid-glass.css?v=6'>
+    <link rel='stylesheet' href='css/liquid-glass.css?v=10'>
     <!-- Critical CSS: splash screen — geladen voor eerste paint -->
     <style>
         #splash-screen {
@@ -280,26 +280,23 @@
                     </a>
                 </li>
             </ul>
-
-            <div class='sidebar-section-label'>Admin</div>
-            <ul class='sidebar-menu'>
-                <li data-view='integration'>
-                    <a href='#' onclick="router.navigate('integration'); return false;" title='Integratie'>
-                        <div class='sidebar-icon'>
-                            <svg class='sidebar-nav-icon' viewBox='0 0 24 24'>
-                                <path d='M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71'></path>
-                                <path d='M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'></path>
-                            </svg>
-                        </div>
-                        <span class='sidebar-text' data-i18n='nav_integration'>Integratie</span>
-                    </a>
-                </li>
-            </ul>
         </div>
 
-        <!-- Sidebar Footer: Settings + Expand/Collapse Toggle -->
+        <!-- Sidebar Footer: Notifications + Settings + Expand/Collapse Toggle -->
         <div class='sidebar-footer'>
             <ul class='sidebar-menu sidebar-footer-menu'>
+                <li id='nav-notifications-item'>
+                    <a href='#' onclick="if(window.ichtusNotifications) window.ichtusNotifications.toggle(event); return false;" title='Meldingen'>
+                        <div class='sidebar-icon'>
+                            <svg class='sidebar-nav-icon' viewBox='0 0 24 24'>
+                                <path d='M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9'></path>
+                                <path d='M13.73 21a2 2 0 0 1-3.46 0'></path>
+                            </svg>
+                        </div>
+                        <span class='sidebar-text'>Meldingen</span>
+                        <span id='badge-notifications' class='sidebar-badge hidden' title='Ongelezen meldingen'></span>
+                    </a>
+                </li>
                 <li data-view='settings'>
                     <a href='#' onclick="router.navigate('settings'); return false;" title='Instellingen'>
                         <div class='sidebar-icon'>
@@ -325,6 +322,68 @@
             </button>
         </div>
     </nav>
+
+    <!-- Contextual Settings Sub-Sidebar (Dual-Panel Drawer) -->
+    <aside class='settings-sub-sidebar' id='settings-sub-sidebar' aria-label='Instellingen menu'>
+        <div class='settings-sub-header'>
+            <span class='settings-sub-title'>Instellingen</span>
+            <button type='button' class='settings-sub-close' onclick="router.navigate('dashboard')" title='Sluit instellingen' aria-label='Sluit instellingen'>
+                <svg width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='3' width='18' height='18' rx='2'/><line x1='9' y1='3' x2='9' y2='21'/></svg>
+            </button>
+        </div>
+
+        <nav class='settings-sub-nav'>
+            <button type='button' class='settings-sub-item active' data-settings-tab='appearance' onclick="settingsModule.selectSection('appearance')">
+                <svg class='settings-sub-icon' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='9'/><path d='M12 3v18'/><path d='M12 8l6-3'/><path d='M12 13l6-3'/><path d='M12 18l5-2.5'/></svg>
+                <span>Weergave &amp; Thema</span>
+            </button>
+            <button type='button' class='settings-sub-item' data-settings-tab='general' onclick="settingsModule.selectSection('general')">
+                <svg class='settings-sub-icon' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='10'/><line x1='2' y1='12' x2='22' y2='12'/><path d='M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z'/></svg>
+                <span>Algemeen &amp; Taal</span>
+            </button>
+            <button type='button' class='settings-sub-item' data-settings-tab='sidebar' onclick="settingsModule.selectSection('sidebar')">
+                <svg class='settings-sub-icon' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='3' width='18' height='18' rx='2'/><line x1='9' y1='3' x2='9' y2='21'/></svg>
+                <span>Sidebar</span>
+            </button>
+            <button type='button' class='settings-sub-item' data-settings-tab='ndi' onclick="settingsModule.selectSection('ndi')">
+                <svg class='settings-sub-icon' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M4.9 19.1C1 15.2 1 8.8 4.9 4.9'/><path d='M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5'/><circle cx='12' cy='12' r='2'/><path d='M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5'/><path d='M19.1 4.9C23 8.8 23 15.1 19.1 19'/></svg>
+                <span>NDI Video</span>
+            </button>
+            <button type='button' class='settings-sub-item' data-settings-tab='integration' onclick="settingsModule.selectSection('integration')">
+                <svg class='settings-sub-icon' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71'/><path d='M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'/></svg>
+                <span>Integraties</span>
+            </button>
+            <div class='settings-sub-divider'></div>
+            <button type='button' class='settings-sub-item' data-settings-tab='data' onclick="settingsModule.selectSection('data')">
+                <svg class='settings-sub-icon' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><ellipse cx='12' cy='5' rx='9' ry='3'/><path d='M21 12c0 1.66-4 3-9 3s-9-1.34-9-3'/><path d='M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5'/></svg>
+                <span>Data Beheer</span>
+            </button>
+            <button type='button' class='settings-sub-item' data-settings-tab='info' onclick="settingsModule.selectSection('info')">
+                <svg class='settings-sub-icon' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='10'/><line x1='12' y1='16' x2='12' y2='12'/><line x1='12' y1='8' x2='12.01' y2='8'/></svg>
+                <span>App Info &amp; Updates</span>
+            </button>
+            <button type='button' class='settings-sub-item' data-settings-tab='system' onclick="settingsModule.selectSection('system')">
+                <svg class='settings-sub-icon' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><rect x='2' y='3' width='20' height='14' rx='2'/><line x1='8' y1='21' x2='16' y2='21'/><line x1='12' y1='17' x2='12' y2='21'/></svg>
+                <span>Systeem &amp; Debug</span>
+            </button>
+        </nav>
+
+        <div class='settings-sub-footer'>
+            <div class='settings-sub-footer-title'>Ichtus Workspace</div>
+            <div class='settings-sub-footer-sub' id='settings-sub-version'>v3.1.2</div>
+        </div>
+    </aside>
+
+    <!-- Notifications Popover -->
+    <div id='notifications-popover' class='notifications-popover hidden' role='dialog' aria-label='Meldingen'>
+        <div class='notifications-pop-header'>
+            <strong>Meldingen</strong>
+            <button type='button' class='notifications-clear-btn' onclick="if(window.ichtusNotifications) window.ichtusNotifications.clear()">Alles wissen</button>
+        </div>
+        <div id='notifications-pop-list' class='notifications-pop-list'>
+            <div class='notifications-empty'>Geen nieuwe meldingen</div>
+        </div>
+    </div>
     <script>
     (function(){
         if (localStorage.getItem('ichtus_sidebar_collapsed') === 'true') {
@@ -347,7 +406,8 @@
                 </div>
             </div>
 
-            <div class='dashboard'>
+            <div class='dashboard ag-workspace-grid'>
+                <div class='ag-controls-col'>
                 <!-- Card 1: Actions & Download -->
                 <div class='action-bar ag-action-card'>
                     <div class='ag-action-row'>
@@ -367,7 +427,6 @@
                                 </button>
                             </div>
                         </div>
-                        <span id='agenda-template-name' class='ag-template-status'>Standaard template</span>
                     </div>
 
                     <div class='ag-action-divider'></div>
@@ -444,7 +503,9 @@
                         </div>
                     </div>
                 </div>
+                </div><!-- /.ag-controls-col -->
 
+                <div class='ag-preview-col'>
                 <div class='canvas-wrapper'>
                     <div id='container'>
                         <canvas id='canvas'></canvas>
@@ -456,6 +517,7 @@
                         </div>
                     </div>
                 </div>
+                </div><!-- /.ag-preview-col -->
             </div>
 
             <!-- Agenda iCal Feed Modal -->
@@ -1108,7 +1170,7 @@
                 <!-- ==========================================
                      SECTION 1: LANGUAGE CONFIGURATION
                      ========================================== -->
-                <div class="action-bar settings-panel-block">
+                <div class="action-bar settings-panel-block" data-settings-panel="general">
                     <strong class="section-title">🌐 Taal</strong>
                     <div class="settings-control-grid">
                         <div class="settings-control-item">
@@ -1129,7 +1191,7 @@
                 <!-- ==========================================
                      SECTION 3: NDI STREAM OVERLAYS
                      ========================================== -->
-                <div class="action-bar settings-panel-block">
+                <div class="action-bar settings-panel-block" data-settings-panel="ndi">
                     <strong class="section-title">📡 NDI Video</strong>
                     <div class="settings-control-grid">
                         <div class="settings-control-item">
@@ -1159,7 +1221,7 @@
                 <!-- ==========================================
                      SECTION 4: DISPLAY ARCHITECTURE
                      ========================================== -->
-                <div class="action-bar settings-panel-block">
+                <div class="action-bar settings-panel-block settings-panel-active" data-settings-panel="appearance">
                     <strong class="section-title">🕐 Weergave</strong>
                     <div class="settings-control-grid">
                         <div class="settings-control-item">
@@ -1209,7 +1271,7 @@
                 <!-- ==========================================
                      SECTION 5: LOCAL STORAGE MANAGEMENT
                      ========================================== -->
-                <div class="action-bar settings-panel-block orange-edge">
+                <div class="action-bar settings-panel-block orange-edge" data-settings-panel="data">
                     <strong class="section-title orange-text">💾 Data Beheer</strong>
                     <div class="settings-control-grid">
                         <div class="settings-control-item">
@@ -1225,7 +1287,7 @@
                 <!-- ==========================================
                      SECTION 6: SIDEBAR CUSTOMIZATION
                      ========================================== -->
-                <div class="action-bar settings-panel-block">
+                <div class="action-bar settings-panel-block" data-settings-panel="sidebar">
                     <strong class="section-title">🎨 Sidebar Aanpassen</strong>
                     <p class="control-desc" style="margin-bottom: 12px;">Kies welke apps zichtbaar zijn in de sidebar. Uitgeschakelde apps worden verborgen uit de navigatie.</p>
                     <div id="settings-sidebar-apps" class="sidebar-customization-grid">
@@ -1236,7 +1298,7 @@
                 <!-- ==========================================
                      SECTION 7: METRIC SYSTEM APPLICATION INFO
                      ========================================== -->
-                <div id="settings-app-info-wrapper" class="canvas-wrapper settings-wrapper-info">
+                <div id="settings-app-info-wrapper" class="canvas-wrapper settings-wrapper-info" data-settings-panel="info">
                     <div class="table-card-inner">
                         <strong class="section-title">ℹ️ App Info</strong>
                         <div class="app-info-grid-matrix">
@@ -1274,7 +1336,7 @@
                 <!-- ==========================================
                      SECTION 8: SYSTEM & DEBUG
                      ========================================== -->
-                <div id="settings-system-debug-wrapper" class="canvas-wrapper settings-wrapper-info">
+                <div id="settings-system-debug-wrapper" class="canvas-wrapper settings-wrapper-info" data-settings-panel="system">
                     <div class="table-card-inner">
                         <strong class="section-title">🖥️ <span data-i18n="settings_system_debug">Systeem / Debug</span></strong>
                         <p class="control-desc" style="margin-bottom: 12px;" data-i18n="settings_system_debug_desc">Beheer en status van de Ichtus server.</p>
@@ -2588,7 +2650,7 @@
         console.log('[DASHBOARD] Sub-modules loaded:', Object.keys(w).join(', ') || 'none');
     })();
     </script>
-    <script src='js/modules/agenda.js?v=2'></script>
+    <script src='js/modules/agenda.js?v=4'></script>
     <script src='js/modules/checklist.js'></script>
     <script src='js/modules/setlist.js?v=16'></script>
     <script src='js/modules/wt-services.js?v=5'></script>
@@ -2601,7 +2663,7 @@
     <script src='js/modules/songidassigner.js'></script>
     <script src='js/ws-client.js'></script>
     <script src='js/modules/update-popup.js?v=1'></script>
-    <script src='js/app.js?v=3'></script>
+    <script src='js/app.js?v=4'></script>
 
 <!-- Server-side update popup (matches Ichtus liquid-glass theme, system fonts) -->
 <div id='ichtus-update-modal' class='ichtus-update-modal hidden' role='dialog' aria-modal='true' aria-labelledby='ichtus-update-title'>

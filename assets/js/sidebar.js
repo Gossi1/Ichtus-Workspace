@@ -7,6 +7,15 @@ function toggleSidebar() {
     const body = document.body;
     if (!sidebar) return;
 
+    // While in Settings/Integraties dual-panel mode, clicking expand exits settings back to dashboard
+    if (body.classList.contains('settings-drawer-open')) {
+        if (typeof router !== 'undefined' && typeof router.navigate === 'function') {
+            router.navigate('dashboard');
+            return;
+        }
+        body.classList.remove('settings-drawer-open');
+    }
+
     const isCollapsed = sidebar.classList.toggle('collapsed');
     body.classList.toggle('sidebar-collapsed', isCollapsed);
     localStorage.setItem('ichtus_sidebar_collapsed', isCollapsed ? 'true' : 'false');

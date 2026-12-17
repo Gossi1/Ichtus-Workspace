@@ -116,3 +116,125 @@ if (window.updateChecker) {
 }
 
 console.log('Ichtus Workspace SPA ready.');
+
+// Sidebar Notifications Popover
+window.ichtusNotifications = (function () {
+    const items = [];
+    let unread = 0;
+
+    function formatTime(d) {
+        return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    }
+
+    function updateBadge() {
+        const badge = document.getElementById('badge-notifications');
+        if (!badge) return;
+        if (unread > 0) {
+            badge.textContent = unread > 9 ? '9+' : String(unread);
+            badge.classList.remove('hidden');
+        } else {
+            badge.textContent = '';
+            badge.classList.add('hidden');
+        }
+    }
+
+    function render() {
+        const list = document.getElementById('notifications-pop-list');
+        if (!list) return;
+        list.innerHTML = '';
+        if (items.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'notifications-empty';
+            empty.textContent = 'Geen nieuwe meldingen';
+            list.appendChild(empty);
+            return;
+        }
+        items.forEach(item => {
+            const row = document.createElement('div');
+            row.className = 'notifications-item' + (item.onClick ? ' clickable' : '');
+            const top = document.createElement('div');
+            top.className = 'notifications-item-top';
+            const title = document.createElement('span');
+            title.className = 'notifications-item-title';
+            title.textContent = item.title;
+            const time = document.createElement('span');
+            time.className = 'notifications-item-time';
+            time.textContent = item.time;
+            top.appendChild(title);
+            top.appendChild(time);
+            row.appendChild(top);
+            if (item.body) {
+                const body = document.createElement('div');
+                body.className = 'notifications-item-body';
+                body.textContent = item.body;
+                row.appendChild(body);
+            }
+            if (item.onClick) {
+                row.addEventListener('click', () => {
+                    close();
+                    item.onClick();
+                });
+            }
+            list.appendChild(row);
+        });
+    }
+
+    function push(title, body, onClick) {
+        items.unshift({
+            title: String(title || 'Melding'),
+            body: body ? String(body) : '',
+            time: formatTime(new Date()),
+            onClick: typeof onClick === 'function' ? onClick : null
+        });
+        if (items.length > 25) items.pop();
+        unread += 1;
+        updateBadge();
+        render();
+    }
+
+    function close() {
+        const pop = document.getElementById('notifications-popover');
+        const navItem = document.getElementById('nav-notifications-item');
+        if (pop) pop.classList.add('hidden');
+        if (navItem) navItem.classList.remove('active');
+    }
+
+    function toggle(ev) {
+        if (ev) ev.stopPropagation();
+        const pop = document.getElementById('notifications-popover');
+        const navItem = document.getElementById('nav-notifications-item');
+        if (!pop) return;
+        const willOpen = pop.classList.contains('hidden');
+        if (willOpen) {
+            unread = 0;
+            updateBadge();
+            render();
+            pop.classList.remove('hidden');
+            if (navItem) navItem.classList.add('active');
+        } else {
+            close();
+        }
+    }
+
+    function clear() {
+        items.length = 0;
+        unread = 0;
+        updateBadge();
+        render();
+    }
+
+    document.addEventListener('click', (e) => {
+        const pop = document.getElementById('notifications-popover');
+        const navItem = document.getElementById('nav-notifications-item');
+        if (!pop || pop.classList.contains('hidden')) return;
+        if (!pop.contains(e.target) && (!navItem || !navItem.contains(e.target))) {
+            close();
+        }
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') close();
+    });
+
+    return { toggle, close, push, clear };
+})();

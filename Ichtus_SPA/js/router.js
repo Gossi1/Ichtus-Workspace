@@ -74,17 +74,21 @@ const router = {
             targetView.classList.add('active');
         }
 
-        // Update sidebar active state
+        // Update sidebar active state (keep Settings gear active for both settings & integration)
+        const navView = (view === 'integration') ? 'settings' : view;
         document.querySelectorAll('.sidebar-menu li').forEach(li => {
             li.classList.remove('active');
-            if (li.dataset.view === view) {
+            if (li.dataset.view === navView) {
                 li.classList.add('active');
             }
         });
 
         this.currentView = view;
 
-        // Render the Integraties/Instellingen tab switcher for the current route
+        // Open/close the dual-panel Settings sub-sidebar
+        this._syncSettingsDrawer(view);
+
+        // Remove legacy Integraties/Instellingen top tabs (now in Settings sub-sidebar)
         this._renderIntegrationTabs();
 
         // Update URL hash (only if not already on correct hash)
@@ -139,46 +143,33 @@ router.isStageBuilderActive = () => router.currentView === 'stagebuilder';
 router.isSongIdAssignerActive = () => router.currentView === 'songidassigner';
 router.isIntegrationActive  = () => router.currentView === 'integration';
 
-// Render the Integraties/Instellingen tab switcher into the integration and
-// settings views (right after each view's header). Keeping the markup here
-// instead of index.html avoids duplicating it across the two views.
-router._renderIntegrationTabs = () => {
-    const tabs = [
-        { tab: 'integrations', label: 'Integraties', view: 'integration' },
-        { tab: 'settings', label: 'Instellingen', view: 'settings' }
-    ];
-    const views = [
-        { selector: '#view-integration', headerClass: '.ig-header', label: 'Integratie navigatie' },
-        { selector: '#view-settings', headerClass: '.sg-header', label: 'Instellingen navigatie' }
-    ];
+router._syncSettingsDrawer = (view) => {
+    const isSettingsArea = (view === 'settings' || view === 'integration');
+    const sidebar = document.getElementById('ichtus-sidebar');
 
-    views.forEach(({ selector, headerClass, label }) => {
-        const header = document.querySelector(`${selector} ${headerClass}`);
-        if (!header) return;
-        const markup = tabs.map(t => {
-            // The tab for the current view is a no-op (prevents re-navigation).
-            const onClick = t.view === router.currentView
-                ? 'event.preventDefault();'
-                : `event.preventDefault(); router.navigate('${t.view}');`;
-            return `\n                    <a href='#' data-tab='${t.tab}' onclick="${onClick}">${t.label}</a>`;
-        }).join('');
-        const nav = `\n                <nav class='integration-tabs' aria-label='${label}'>${markup}\n                </nav>`;
-        const parent = header.parentElement;
-        const existing = parent.querySelector('.integration-tabs');
-        if (existing) existing.remove();
-        header.insertAdjacentHTML('afterend', nav);
-    });
+    if (isSettingsArea) {
+        document.body.classList.add('settings-drawer-open');
+        if (sidebar) sidebar.classList.add('collapsed');
+        document.body.classList.add('sidebar-collapsed');
 
-    router._syncIntegrationTabs();
+        const activeTab = (view === 'integration')
+            ? 'integration'
+            : ((typeof settingsModule !== 'undefined' && settingsModule.activeSection) || 'appearance');
+
+        document.querySelectorAll('#settings-sub-sidebar [data-settings-tab]').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.settingsTab === activeTab);
+        });
+    } else {
+        document.body.classList.remove('settings-drawer-open');
+        const savedCollapsed = localStorage.getItem('ichtus_sidebar_collapsed') === 'true';
+        if (sidebar) sidebar.classList.toggle('collapsed', savedCollapsed);
+        document.body.classList.toggle('sidebar-collapsed', savedCollapsed);
+    }
 };
 
-// Highlight the active tab in the Integraties/Instellingen switcher that
-// lives on both the integration and settings views. Called on every
-// navigation so the active state always matches the current route.
-router._syncIntegrationTabs = () => {
-    const activeTab = router.currentView === 'integration' ? 'integrations' : router.currentView;
-    document.querySelectorAll('#view-integration .integration-tabs a, #view-settings .integration-tabs a')
-        .forEach(a => a.classList.toggle('active', a.dataset.tab === activeTab));
+// Legacy top tab switcher removed — Integraties now lives inside the Settings sub-sidebar.
+router._renderIntegrationTabs = () => {
+    document.querySelectorAll('.integration-tabs').forEach(el => el.remove());
 };
 
 // Initialize router when DOM is ready

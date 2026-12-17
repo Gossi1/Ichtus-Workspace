@@ -58,6 +58,7 @@ window.updateChecker = updateChecker;
 const settingsModule = {
     initialized: false,
     _statusPollInterval: null,
+    activeSection: 'appearance',
     
     // Version information
     appVersion: null,
@@ -103,6 +104,7 @@ const settingsModule = {
         this.fetchLatestGitHubVersion();
         this.render();
         this.applySettings();
+        this.selectSection(this.activeSection || 'appearance', true);
         this.fetchServerStatus();
 
         if (this._statusPollInterval) clearInterval(this._statusPollInterval);
@@ -111,6 +113,32 @@ const settingsModule = {
                 this.fetchServerStatus();
             }
         }, 5000);
+    },
+
+    selectSection(section, skipNav = false) {
+        if (section === 'integration') {
+            document.querySelectorAll('#settings-sub-sidebar [data-settings-tab]').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.settingsTab === 'integration');
+            });
+            if (!skipNav && typeof router !== 'undefined' && router.currentView !== 'integration') {
+                router.navigate('integration');
+            }
+            return;
+        }
+
+        this.activeSection = section || 'appearance';
+
+        if (!skipNav && typeof router !== 'undefined' && router.currentView !== 'settings') {
+            router.navigate('settings');
+        }
+
+        document.querySelectorAll('#view-settings [data-settings-panel]').forEach(panel => {
+            panel.classList.toggle('settings-panel-active', panel.dataset.settingsPanel === this.activeSection);
+        });
+
+        document.querySelectorAll('#settings-sub-sidebar [data-settings-tab]').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.settingsTab === this.activeSection);
+        });
     },
 
     cleanup() {
@@ -247,6 +275,8 @@ const settingsModule = {
             .then(response => response.json())
             .then(data => {
                 this.appVersion = data.version || '1.0.0';
+                const subVer = document.getElementById('settings-sub-version');
+                if (subVer) subVer.textContent = 'v' + this.appVersion;
                 this.render(); // Re-render when version loaded
                 if (this.latestGitHubVersion && this.compareVersions(this.latestGitHubVersion, this.appVersion) > 0) {
                     if (window.updateChecker) window.updateChecker._updateBadges(true, 1);

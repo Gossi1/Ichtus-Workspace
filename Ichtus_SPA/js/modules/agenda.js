@@ -167,8 +167,12 @@ const agendaModule = {
         this.fetchTockify();
 
         // Keep the agenda-group scaled to fit the displayed canvas as the
-        // user resizes the browser window (canvas.offsetWidth changes).
+        // user resizes the browser window or collapses/expands the sidebar.
         window.addEventListener('resize', () => this.applyScaleForCanvas());
+        if (typeof ResizeObserver !== 'undefined' && canvas) {
+            this._canvasResizeObserver = new ResizeObserver(() => this.applyScaleForCanvas());
+            this._canvasResizeObserver.observe(canvas);
+        }
 
         // Custom caret overlay — see CSS `.custom-caret`. Native caret is
         // hidden via caret-color: transparent; this JS caret sits at the
@@ -1118,7 +1122,7 @@ const agendaModule = {
             if (status) status.innerText = `${activeEvents.length} ${__('agenda_items_visible')}`;
         } else {
             if (agendaGroup) agendaGroup.style.display = 'none';
-            if (status) status.innerText = __('agenda_no_items');
+            if (status) status.innerText = `0 ${__('agenda_items_visible')}`;
         }
         this.updateFilenameField();
         this.updateWeekDisplay();

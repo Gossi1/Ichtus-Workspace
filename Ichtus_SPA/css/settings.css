@@ -370,6 +370,19 @@
     .settings-actions-row { flex-direction: column; }
 }
 
+/* Tabbed Settings panels controlled by #settings-sub-sidebar */
+#view-settings [data-settings-panel] {
+    display: none !important;
+}
+
+#view-settings .settings-panel-block[data-settings-panel].settings-panel-active {
+    display: flex !important;
+}
+
+#view-settings .canvas-wrapper[data-settings-panel].settings-panel-active {
+    display: block !important;
+}
+
 /* ==========================================================================
    SYSTEM & DEBUG SECTION & LOG MODAL
    ========================================================================== */
