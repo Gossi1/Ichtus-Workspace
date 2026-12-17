@@ -1284,7 +1284,6 @@ const dashboardModule = {
                 btn.type = 'button';
                 btn.className = 'dash-search-item';
                 btn.innerHTML = `
-                    <span class="dash-search-icon">${item.icon}</span>
                     <span class="dash-search-meta">
                         <span class="dash-search-name">${item.label}</span>
                         <span class="dash-search-desc">${item.desc}</span>
