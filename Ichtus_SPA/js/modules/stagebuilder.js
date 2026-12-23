@@ -65,12 +65,12 @@ const stagebuilderModule = {
     isDoopdienst: false,
     standbyColorMode: 'black', // 'black' (backlight off) or 'color' (keep instrument/role color)
     DEFAULT_CHANNEL_ROUTING: {
-        1:  { name: 'WL Zang', short: 'WL VOX', icon: 1, color: 2 },
-        2:  { name: 'Zang 2', short: 'VOX 2', icon: 1, color: 2 },
-        3:  { name: 'Zang 3', short: 'VOX 3', icon: 1, color: 2 },
+        1:  { name: 'WL Zang', short: 'WL MIC', icon: 1, color: 2 },
+        2:  { name: 'Zang 2', short: 'MIC 2', icon: 1, color: 2 },
+        3:  { name: 'Zang 3', short: 'MIC 3', icon: 1, color: 2 },
         4:  { name: 'WL Inst', short: 'WL INST', icon: 17, color: 5 },
-        5:  { name: 'Zang 4', short: 'VOX 4', icon: 1, color: 2 },
-        6:  { name: 'Zang 5', short: 'VOX 5', icon: 1, color: 2 },
+        5:  { name: 'Zang 4', short: 'MIC 4', icon: 1, color: 2 },
+        6:  { name: 'Zang 5', short: 'MIC 5', icon: 1, color: 2 },
         7:  { name: 'Doop Mic', short: 'DOOP', icon: 1, isBaptism: true, color: 4 },
         8:  { name: 'Basgitaar', short: 'BASS', icon: 20, color: 5 },
         9:  { name: 'Elek Gitaar', short: 'E-GTR', icon: 19, color: 3 },
@@ -187,6 +187,7 @@ const stagebuilderModule = {
         // Re-init on revisit. Re-render view state (bindings stay alive
         // from the first init, so listeners don't double-attach).
         if (this.initialized) {
+            this._syncX32IpDisplay();
             this._renderRosterOrEmpty();
             this._renderConnectionBadge();
             // Auto-Connect + Auto-Poll on re-entry too — the operator
@@ -198,9 +199,9 @@ const stagebuilderModule = {
         this.initialized = true;
 
         if (!this.__sbKeyBound) {
-            // Escape-binding kept for future expansions (e.g. settings drawer).
             this.__sbKeyHandler = (e) => {
                 if (e.key !== 'Escape') return;
+                this.closeRecallAllModal();
             };
             document.addEventListener('keydown', this.__sbKeyHandler);
             this.__sbKeyBound = true;
@@ -241,6 +242,7 @@ const stagebuilderModule = {
         // would receive a stale CustomEvent from the bridge's cached roster.
         this._tearDownRosterListener();
         this._unbindServiceDropdownListeners();
+        this.closeRecallAllModal();
         if (this.__sbKeyHandler) {
             document.removeEventListener('keydown', this.__sbKeyHandler);
             this.__sbKeyHandler = null;
@@ -1630,33 +1632,21 @@ const stagebuilderModule = {
     // ------------------------------------------------------------------
 
     _bindStatusBar() {
-        const input = document.getElementById('sb-x32-ip-input');
-        if (!input) return;
-        if (input.dataset.sbBound === '1') return;
-        input.dataset.sbBound = '1';
-        input.value = this._getX32Ip();
-        if (input.placeholder !== this.DEFAULT_X32_IP) {
-            input.placeholder = this.DEFAULT_X32_IP;
+        this._syncX32IpDisplay();
+    },
+
+    _syncX32IpDisplay() {
+        const el = document.getElementById('sb-x32-ip-display');
+        if (el) el.textContent = this._getX32Ip();
+    },
+
+    openX32IntegrationSettings() {
+        if (typeof router !== 'undefined' && typeof router.navigate === 'function') {
+            router.navigate('integration');
         }
-        const self = this;
-        input.addEventListener('input', function () {
-            const v = (input.value || '').trim();
-            if (self._ipSaveTimer) { clearTimeout(self._ipSaveTimer); self._ipSaveTimer = null; }
-            if (!v) {
-                try { localStorage.removeItem('x32:x32ip'); } catch (_) {}
-                self._renderRosterOrEmpty();
-                return;
-            }
-            if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(v)) {
-                self._renderRosterOrEmpty();
-                return;
-            }
-            self._ipSaveTimer = setTimeout(function () {
-                try { localStorage.setItem('x32:x32ip', v); } catch (_) {}
-                self._renderRosterOrEmpty();
-            }, 250);
-        });
-        input.addEventListener('blur', function () { self._renderRosterOrEmpty(); });
+        if (typeof integrationModule !== 'undefined' && typeof integrationModule.openX32Modal === 'function') {
+            integrationModule.openX32Modal();
+        }
     },
 
     _getX32Ip() {
@@ -1998,18 +1988,16 @@ const stagebuilderModule = {
             empty.innerHTML =
                 '<div class="sb-roster-empty-icon">' +
                 '   <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
-                '       <circle cx="12" cy="12" r="9"/>' +
-                '       <path d="M12 7v5l3 2"/>' +
+                '       <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>' +
+                '       <line x1="16" y1="2" x2="16" y2="6"/>' +
+                '       <line x1="8" y1="2" x2="8" y2="6"/>' +
+                '       <line x1="3" y1="10" x2="21" y2="10"/>' +
                 '   </svg>' +
                 '</div>' +
-                '<div class="sb-roster-empty-title">Wachten op WorshipTools</div>' +
+                '<div class="sb-roster-empty-title">Geen dienst geselecteerd</div>' +
                 '<p class="sb-roster-empty-hint">' +
-                '   Open <strong>Planning</strong> in WorshipTools en klik op de knop <strong>Extract Roster</strong>.' +
-                '   De lijst verschijnt automatisch hier.' +
-                '</p>' +
-                '<button class="sb-btn sb-btn-primary" onclick="stagebuilderModule.openWorshipTools()">' +
-                '   Open WorshipTools  ↗' +
-                '</button>';
+                '   Kies hierboven een dienst bij <strong>Kies dienst</strong> om het roster direct uit WorshipTools te laden.' +
+                '</p>';
             return;
         }
         // rosterStatus === 'empty'
@@ -2023,12 +2011,9 @@ const stagebuilderModule = {
             '       <circle cx="4" cy="12" r="1"/>' +
             '       <circle cx="4" cy="18" r="1"/>' +
             '   </svg>' +
+            '</div>' +
             '<div class="sb-roster-empty-title">Geen teamleden geladen</div>' +
-            '<p class="sb-roster-empty-hint">Deze dienst heeft geen rol-toewijzingen.' +
-            '   Als dit onverwacht is, open WorshipTools Planning en klik opnieuw <strong>Extract Roster</strong>.</p>' +
-            '<button class="sb-btn sb-btn-primary" onclick="stagebuilderModule.openWorshipTools()">' +
-            '   Open WorshipTools  ↗' +
-            '</button>';
+            '<p class="sb-roster-empty-hint">Deze dienst heeft geen rol-toewijzingen voor het podium. Kies hierboven een andere dienst.</p>';
     },
 
     _updateRosterMeta() {
@@ -2048,9 +2033,9 @@ const stagebuilderModule = {
             meta.textContent = total + ' toewijzingen · ' +
                 filled + '/' + total + ' recall-klaar · ' + pollState + ' · ' + srcLabel + ' · console ' + ip;
         } else if (this.rosterStatus === 'empty') {
-            meta.textContent = '0 toewijzingen · ' + srcLabel + ' · open WorshipTools → Extract Roster · console ' + ip;
+            meta.textContent = '0 toewijzingen · ' + srcLabel + ' · console ' + ip;
         } else {
-            meta.textContent = 'wachten op roster uit WorshipTools… · console ' + ip;
+            meta.textContent = 'kies een dienst om het roster te laden · console ' + ip;
         }
         // Sync the Recall All button's (N) badge with the current
         // ready count. Cheap O(N) scan; roster size is bounded by
@@ -2530,6 +2515,94 @@ const stagebuilderModule = {
     },
 
     /**
+     * Collect unused channels in CH 1-14 (excluding fixed console patches
+     * CH 11-12 Piano and CH 13-14 Drums) that are currently not active.
+     */
+    _getUnassignedChannels() {
+        const unassigned = [];
+        for (let ch = 1; ch <= 14; ch++) {
+            // NEVER wipe fixed console patches (CH 11-12 Piano, CH 13-14 Drums) with Preset 100!
+            if (ch >= 11 && ch <= 14) continue;
+            if (this.isChannelActive(ch)) continue;
+            unassigned.push(ch);
+        }
+        return unassigned;
+    },
+
+    /**
+     * Open the Recall All confirmation popup asking the operator whether
+     * unused channels should be turned off (muted + fader -inf + Preset 100)
+     * after recalling all ready roster rows.
+     */
+    openRecallAllModal() {
+        if (this._pushAllInFlight) {
+            this.showToast('Recall All is al bezig — wacht even.', 'error');
+            return;
+        }
+        if (!this._x32DiscoveredPresets) {
+            this.showToast('X32 niet gepolld — klik Poll eerst.', 'error');
+            return;
+        }
+        const ready = this.rosterRows.filter(function (r) {
+            return stagebuilderModule._isRowRecallReady(r);
+        });
+        if (ready.length === 0) {
+            this.showToast(
+                'Geen recall-klare rijen — wijs eerst presets + kanalen toe.',
+                'error'
+            );
+            this._refreshRecallAllButton();
+            return;
+        }
+
+        const modal = document.getElementById('sb-recall-all-modal');
+        if (!modal) {
+            // Fallback if modal element is absent
+            this.pushAll({ muteUnused: true });
+            return;
+        }
+
+        const unassigned = this._getUnassignedChannels();
+        const descEl = document.getElementById('sb-recall-modal-desc');
+        const chEl = document.getElementById('sb-recall-modal-channels');
+
+        if (descEl) {
+            const rowWord = ready.length === 1 ? 'kanaal' : 'kanalen';
+            descEl.textContent = 'Er ' + (ready.length === 1 ? 'wordt ' : 'worden ') +
+                ready.length + ' ' + rowWord + ' gerecalled. Wil je ongebruikte kanalen uitschakelen (mute, -∞, Preset 100), of ze standaard verlicht houden?';
+        }
+
+        if (chEl) {
+            if (unassigned.length === 0) {
+                chEl.innerHTML = '<span class="sb-recall-ch-empty">Alle kanalen (CH 01–10) zijn momenteel actief.</span>';
+            } else {
+                const self = this;
+                chEl.innerHTML = '<div class="sb-recall-ch-label">Ongebruikte kanalen (' + unassigned.length + '):</div>' +
+                    '<div class="sb-recall-ch-list">' +
+                    unassigned.map(function (ch) {
+                        const chStr = String(ch).padStart(2, '0');
+                        const routing = self.DEFAULT_CHANNEL_ROUTING[ch];
+                        const shortName = routing ? routing.short : ('CH ' + chStr);
+                        return '<span class="sb-recall-ch-pill">CH ' + chStr + ' · ' + self.escapeHtml(shortName) + '</span>';
+                    }).join('') +
+                    '</div>';
+            }
+        }
+
+        modal.classList.remove('hidden');
+    },
+
+    closeRecallAllModal() {
+        const modal = document.getElementById('sb-recall-all-modal');
+        if (modal) modal.classList.add('hidden');
+    },
+
+    confirmRecallAll(muteUnused) {
+        this.closeRecallAllModal();
+        this.pushAll({ muteUnused: !!muteUnused });
+    },
+
+    /**
      * Batched "Recall All" — iterates every row that has a slot +
      * channel assigned and a polled X32 preset list, and fires a
      * recall for each one in sequence. Runs through the same
@@ -2551,7 +2624,9 @@ const stagebuilderModule = {
      * last one, and the operator can see the conflict in the
      * amber indicator + the summary toast's ok/err counts.
      */
-    async pushAll() {
+    async pushAll(options) {
+        const opts = options || {};
+        const muteUnused = opts.muteUnused !== false;
         if (this._pushAllInFlight) {
             this.showToast('Recall All is al bezig — wacht even.', 'error');
             return;
@@ -2623,12 +2698,21 @@ const stagebuilderModule = {
                 await new Promise(function (resolve) { setTimeout(resolve, 80); });
             }
         }
-        // After all presets are recalled, load Preset 100 onto any unassigned
-        // CH 1-14, engage their console MUTE buttons (/mix/on 0), and pull their
-        // faders to -inf. Operators expect one-click "prep for service": recall everything,
-        // reset & silence what's left.
-        if (btn) btn.textContent = 'Muting ongebruikt…';
-        const muteResult = await this.muteUnassignedChannels();
+        // Either mute & reset unassigned CH 1-10, OR actively restore their
+        // standard lit scribble strips (name, color, icon) so any channel left
+        // dark from a previous service is reliably lit back up.
+        let muteResult = { count: 0, channels: [] };
+        let restoreResult = { count: 0, channels: [] };
+        if (muteUnused) {
+            if (btn) btn.textContent = 'Muting ongebruikt…';
+            muteResult = await this.muteUnassignedChannels();
+        } else {
+            const unassigned = this._getUnassignedChannels();
+            if (unassigned.length > 0) {
+                if (btn) btn.textContent = 'Standaard strips…';
+                restoreResult = await this.restoreStandardScribbleStrips(unassigned);
+            }
+        }
 
         const elapsed = ((Date.now() - startTs) / 1000).toFixed(1);
         this._pushAllInFlight = false;
@@ -2637,8 +2721,12 @@ const stagebuilderModule = {
         parts.push(summary.ok + '/' + summary.total + ' ok');
         if (summary.err > 0) parts.push(summary.err + ' mislukt');
         if (summary.skipped > 0) parts.push(summary.skipped + ' overgeslagen');
-        if (muteResult && muteResult.count > 0) {
+        if (muteUnused && muteResult && muteResult.count > 0) {
             parts.push(muteResult.count + ' gemute + P100');
+        } else if (!muteUnused && restoreResult && restoreResult.count > 0) {
+            parts.push(restoreResult.count + ' standaard verlicht');
+        } else if (!muteUnused) {
+            parts.push('standaard verlicht');
         }
         parts.push(elapsed + 's');
         const variant = summary.err > 0 ? 'error' : 'success';
@@ -2654,9 +2742,81 @@ const stagebuilderModule = {
             err: summary.err,
             skipped: summary.skipped,
             total: summary.total,
+            muteUnused: muteUnused,
             unassignedMuted: muteResult ? muteResult.count : 0,
+            unassignedRestored: restoreResult ? restoreResult.count : 0,
             rows: ready.map(function (r) { return r.name + ' / ' + r.role + ' → ' + r.status; })
         });
+    },
+
+    /**
+     * Restore standard lit scribble strips (name, color, icon from
+     * DEFAULT_CHANNEL_ROUTING) on the given channels via OSC.
+     * NEVER touches fixed channels (CH 11-14 Piano & Drums) and NEVER
+     * touches audio settings (EQ, gains, bus sends, faders, or mute state).
+     */
+    async restoreStandardScribbleStrips(channels) {
+        const list = Array.isArray(channels)
+            ? channels.filter(function (ch) { return ch >= 1 && ch <= 10; })
+            : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+        if (list.length === 0) return { count: 0, channels: [] };
+
+        const messages = [];
+        for (const ch of list) {
+            const chStr = String(ch).padStart(2, '0');
+            const routing = this.DEFAULT_CHANNEL_ROUTING[ch];
+            if (!routing) continue;
+            messages.push({
+                address: '/ch/' + chStr + '/config/name',
+                args: [{ type: 's', value: routing.short }]
+            });
+            messages.push({
+                address: '/ch/' + chStr + '/config/color',
+                args: [{ type: 'i', value: routing.color || 2 }]
+            });
+            messages.push({
+                address: '/ch/' + chStr + '/config/icon',
+                args: [{ type: 'i', value: routing.icon || 1 }]
+            });
+        }
+        if (messages.length === 0) return { count: 0, channels: [] };
+
+        const ctrl = this._x32AddPending('restore-strips');
+        try {
+            const r = await fetch('/api/x32/session/send', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ messages: messages }),
+                signal: ctrl ? ctrl.signal : undefined
+            });
+            if (!r.ok) {
+                const errData = await r.json().catch(function () { return {}; });
+                throw new Error(errData.error || ('HTTP ' + r.status));
+            }
+            console.log('[SB] restoreStandardScribbleStrips complete:', { channels: list });
+            return { count: list.length, channels: list };
+        } catch (ex) {
+            if (ex && ex.name === 'AbortError') return { count: 0, channels: [] };
+            this.showToast('✗ Standaard strips herstellen mislukt: ' + ex.message, 'error');
+            return { count: 0, channels: [], error: ex.message };
+        } finally {
+            this._x32RemovePending(ctrl);
+        }
+    },
+
+    /**
+     * One-click action to restore standard lit scribble strips on all
+     * non-fixed channels (CH 01-10) without touching audio/EQ/faders.
+     */
+    async restoreAllStandardStrips() {
+        if (!this._x32SessionConnected && !this._x32DiscoveredPresets) {
+            this.showToast('Niet verbonden met de X32 — klik eerst op Connect.', 'error');
+            return;
+        }
+        const res = await this.restoreStandardScribbleStrips([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+        if (res && res.count > 0) {
+            this.showToast('Standaard strips hersteld op CH 01–10 (' + res.count + ' kanalen verlicht)', 'success');
+        }
     },
 
     /**
@@ -2688,13 +2848,7 @@ const stagebuilderModule = {
         // (per operator spec), so those rows don't claim the
         // reserved channels via the normal assignment path — we
         // skip them here when the corresponding role is present.
-        const unassigned = [];
-        for (let ch = 1; ch <= 14; ch++) {
-            // NEVER wipe fixed console patches (CH 11-12 Piano, CH 13-14 Drums) with Preset 100!
-            if (ch >= 11 && ch <= 14) continue;
-            if (this.isChannelActive(ch)) continue;
-            unassigned.push(ch);
-        }
+        const unassigned = this._getUnassignedChannels();
         if (unassigned.length === 0) {
             return { count: 0, channels: [] };
         }
@@ -3326,29 +3480,26 @@ const stagebuilderModule = {
         const next = (current === 'black') ? 'color' : 'black';
         this.setStandbyColorMode(next);
         if (next === 'color') {
-            this.showToast('🎨 Standby kanalen: Kleur behouden (alleen tekst tussen haken)', 'info');
+            this.showToast('Standby kanalen: Kleur behouden (alleen tekst tussen haken)', 'info');
         } else {
-            this.showToast('⬛ Standby kanalen: Zwart scherm met tekst', 'info');
+            this.showToast('Standby kanalen: Zwart scherm met tekst', 'info');
         }
     },
 
     _updateStandbyColorModeButton() {
         const btn = document.getElementById('sb-standby-mode-btn');
-        const icon = document.getElementById('sb-standby-mode-icon');
         const statusText = document.getElementById('sb-standby-mode-status');
         if (!btn || !statusText) return;
         const mode = this.getStandbyColorMode();
         if (mode === 'color') {
             btn.classList.add('mode-color');
             btn.classList.remove('mode-black');
-            if (icon) icon.textContent = '🎨';
             statusText.textContent = 'Kleur behouden';
             statusText.className = 'sb-mode-status color';
             btn.title = 'Standby kanalen: Kleur behouden (alleen tekst tussen haken). Klik om te wisselen naar Zwart met tekst.';
         } else {
             btn.classList.add('mode-black');
             btn.classList.remove('mode-color');
-            if (icon) icon.textContent = '⬛';
             statusText.textContent = 'Zwart met tekst';
             statusText.className = 'sb-mode-status black';
             btn.title = 'Standby kanalen: Zwart scherm met tekst. Klik om te wisselen naar Kleur behouden.';
@@ -3425,7 +3576,7 @@ const stagebuilderModule = {
                 liveName = 'AcousticGTR';
                 color = 3; // Yellow for Acoustic Guitar
             } else {
-                liveName = isVox ? (owner.name.substring(0, 8) + ' VOX') : owner.name.substring(0, 12);
+                liveName = isVox ? (owner.name.substring(0, 8) + ' MIC') : owner.name.substring(0, 12);
                 color = isVox ? 2 : 5; // Vox: green (2), Instrument: cyan/teal (5)
             }
             targetSlot = isVox ? owner.voxSlot : owner.slot;

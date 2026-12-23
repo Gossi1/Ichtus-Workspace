@@ -145,12 +145,30 @@
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 4px 14px rgba(0, 0, 0, 0.20);
 }
 
-#view-stagebuilder .sb-status-left label {
+#view-stagebuilder .sb-status-left label,
+#view-stagebuilder .sb-status-left .sb-status-label {
     font-size: 0.7rem;
     text-transform: uppercase;
     letter-spacing: 0.08em;
     font-weight: 700;
     color: var(--text-muted);
+}
+
+#view-stagebuilder .sb-ip-pill {
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 8px;
+    color: var(--text-main);
+    font-size: 0.84rem;
+    padding: 6px 11px;
+    font-family: 'Courier New', monospace;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+#view-stagebuilder .sb-ip-pill:hover {
+    border-color: rgba(52, 152, 219, 0.55);
+    background: rgba(52, 152, 219, 0.10);
 }
 
 #view-stagebuilder .sb-ip-input {
@@ -1583,6 +1601,33 @@
     flex-wrap: wrap;
 }
 
+#view-stagebuilder .sb-restore-strips-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(251, 191, 36, 0.10);
+    border: 1px solid rgba(251, 191, 36, 0.30);
+    border-radius: 8px;
+    padding: 6px 12px;
+    color: #fde68a;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+#view-stagebuilder .sb-restore-strips-btn:hover {
+    background: rgba(251, 191, 36, 0.18);
+    border-color: rgba(251, 191, 36, 0.52);
+    color: #ffffff;
+    transform: translateY(-1px);
+}
+
+#view-stagebuilder .sb-restore-strips-btn .sb-restore-icon {
+    font-size: 0.9rem;
+    line-height: 1;
+}
+
 #view-stagebuilder .sb-standby-mode-btn {
     display: inline-flex;
     align-items: center;
@@ -1997,4 +2042,118 @@
 #view-stagebuilder .sb-strip-tile.doop-active .sb-tile-indicator {
     background: #0284c7;
     box-shadow: none;
+}
+
+/* ============ Recall All Confirmation Modal ============ */
+.sb-recall-modal-overlay {
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+}
+
+.sb-recall-modal-card {
+    max-width: 480px;
+    background: rgba(18, 22, 31, 0.96);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+}
+
+.sb-recall-modal-close {
+    background: transparent;
+    border: none;
+    color: #94a3b8;
+    font-size: 1.4rem;
+    line-height: 1;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.sb-recall-modal-close:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: #f8fafc;
+}
+
+.sb-recall-modal-desc {
+    margin: 10px 0 14px 0;
+    font-size: 0.88rem;
+    line-height: 1.5;
+    color: #cbd5e1;
+}
+
+.sb-recall-modal-channels {
+    background: rgba(0, 0, 0, 0.28);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-bottom: 18px;
+}
+
+.sb-recall-ch-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #94a3b8;
+    margin-bottom: 8px;
+}
+
+.sb-recall-ch-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.sb-recall-ch-pill {
+    font-size: 0.75rem;
+    font-weight: 600;
+    font-family: 'Courier New', monospace;
+    color: #fca5a5;
+    background: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(239, 68, 68, 0.32);
+    border-radius: 6px;
+    padding: 3px 8px;
+}
+
+.sb-recall-ch-empty {
+    font-size: 0.8rem;
+    color: #94a3b8;
+    font-style: italic;
+}
+
+.sb-recall-modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.sb-recall-btn-keep {
+    background: rgba(255, 255, 255, 0.07);
+    border-color: rgba(255, 255, 255, 0.16);
+    color: #e2e8f0;
+    padding: 8px 14px;
+}
+
+.sb-recall-btn-keep:hover {
+    background: rgba(255, 255, 255, 0.14);
+    border-color: rgba(255, 255, 255, 0.28);
+}
+
+.sb-recall-btn-mute {
+    background: #3498db;
+    border-color: rgba(59, 130, 246, 0.6);
+    color: #ffffff;
+    font-weight: 700;
+    padding: 8px 16px;
+}
+
+.sb-recall-btn-mute:hover {
+    background: #2f88c4;
+    border-color: rgba(59, 130, 246, 0.85);
 }

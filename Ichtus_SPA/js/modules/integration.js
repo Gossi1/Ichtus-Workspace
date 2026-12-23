@@ -32,6 +32,19 @@ const integrationModule = {
             primaryAction: true,
             actionLabel: 'Beheren',
             managedByModal: true
+        },
+        {
+            id: 'x32-console',
+            name: 'Behringer X32 / M32',
+            icon: 'X32',
+            iconTheme: 'blue',
+            tagline: 'OSC Mixer Bridge',
+            description: 'Configureer het IP-adres van de X32/M32 mengtafel voor Stage Builder kanaal-recalls en scribble strips.',
+            connected: false,
+            accountName: '',
+            primaryAction: true,
+            actionLabel: 'Beheren',
+            managedByModal: true
         }
     ],
 
@@ -49,7 +62,9 @@ const integrationModule = {
                 const result = orig(view, updateHash);
                 if (view === 'integration') {
                     this._applyProPresenterState();
+                    this._applyX32State();
                     this.loadWorshipToolsConfig();
+                    this.loadX32Status();
                     this.render();
                 }
                 return result;
@@ -67,6 +82,7 @@ const integrationModule = {
 
         // Initial config load
         this.loadWorshipToolsConfig();
+        this.loadX32Status();
     },
 
     // ── Card event delegation ──────────────────────────────────────────
@@ -84,6 +100,8 @@ const integrationModule = {
                 this.openWorshipToolsExtModal();
             } else if (id === 'worshiptools-api') {
                 this.openWorshipToolsModal();
+            } else if (id === 'x32-console') {
+                this.openX32Modal();
             }
         });
     },
@@ -93,6 +111,7 @@ const integrationModule = {
         if (!grid) return;
         this._applyProPresenterState();
         this._applyWorshipToolsExtState();
+        this._applyX32State();
         grid.innerHTML = this.INTEGRATIONS.map(i => this._cardMarkup(i)).join('');
     },
 
@@ -204,6 +223,13 @@ const integrationModule = {
                 if (e.target === wtModal) this.closeWorshipToolsModal();
             });
         }
+        const x32Modal = document.getElementById('integration-x32-modal');
+        if (x32Modal && !x32Modal._integrationDelegated) {
+            x32Modal._integrationDelegated = true;
+            x32Modal.addEventListener('click', (e) => {
+                if (e.target === x32Modal) this.closeX32Modal();
+            });
+        }
         // Persist as you type so a reload doesn't lose what was typed.
         // Using input (not change) means we capture every keystroke.
         const fieldMap = {
@@ -230,9 +256,11 @@ const integrationModule = {
                 const pp = document.getElementById('integration-pp-modal');
                 const wt = document.getElementById('integration-wt-ext-modal');
                 const wtm = document.getElementById('integration-wt-modal');
+                const x32 = document.getElementById('integration-x32-modal');
                 if (pp && !pp.classList.contains('hidden')) this.closeProPresenterModal();
                 if (wt && !wt.classList.contains('hidden')) this.closeWorshipToolsExtModal();
                 if (wtm && !wtm.classList.contains('hidden')) this.closeWorshipToolsModal();
+                if (x32 && !x32.classList.contains('hidden')) this.closeX32Modal();
             }
         });
     },
@@ -595,6 +623,138 @@ const integrationModule = {
         el.style.display = 'block';
         el.textContent = message;
         el.className = 'integration-pp-status status-' + type;
+    },
+
+    // ── Modal: Behringer X32 / M32 Console ───────────────────────────────
+
+    DEFAULT_X32_IP: '192.168.180.198',
+    _lastX32Connected: false,
+    _lastX32Model: '',
+
+    getX32Ip() {
+        try {
+            const stored = localStorage.getItem('x32:x32ip');
+            if (typeof stored === 'string' && stored.trim()) return stored.trim();
+        } catch (_) {}
+        return this.DEFAULT_X32_IP;
+    },
+
+    _applyX32State() {
+        const card = this.INTEGRATIONS.find(i => i.id === 'x32-console');
+        if (!card) return;
+        const ip = this.getX32Ip();
+        card.connected = this._lastX32Connected === true;
+        card.accountName = this._lastX32Connected
+            ? (this._lastX32Model ? `${this._lastX32Model} · ${ip}` : ip)
+            : '';
+        card.actionLabel = this._lastX32Connected ? 'Beheren' : 'Verbinden';
+    },
+
+    async loadX32Status() {
+        try {
+            const res = await fetch('/api/x32/presets/status');
+            if (!res.ok) return;
+            const data = await res.json();
+            this._lastX32Connected = !!(data && data.connected);
+            this._lastX32Model = (data && (data.model || data.consoleName)) || '';
+            this._applyX32State();
+            if (typeof router !== 'undefined' && router.currentView === 'integration') {
+                this.render();
+            }
+        } catch (_) {
+            // Bridge offline or unreachable — keep disconnected state
+        }
+    },
+
+    openX32Modal() {
+        const modal = document.getElementById('integration-x32-modal');
+        if (!modal) return;
+        this._setModalField('integration-x32-ip', this.getX32Ip());
+        const banner = document.getElementById('integration-x32-status');
+        if (banner) {
+            banner.className = 'integration-pp-status';
+            banner.style.display = 'none';
+            banner.textContent = '';
+        }
+        modal.classList.remove('hidden');
+        const ipField = document.getElementById('integration-x32-ip');
+        if (ipField) ipField.focus();
+    },
+
+    closeX32Modal() {
+        const modal = document.getElementById('integration-x32-modal');
+        if (modal) modal.classList.add('hidden');
+    },
+
+    _showX32ModalStatus(message, type) {
+        const el = document.getElementById('integration-x32-status');
+        if (!el) return;
+        el.style.display = 'block';
+        el.textContent = message;
+        el.className = 'integration-pp-status status-' + type;
+    },
+
+    _persistX32Ip(ip) {
+        const clean = (ip || '').trim();
+        if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(clean)) {
+            this._showX32ModalStatus('Vul een geldig IPv4-adres in (bijv. 192.168.180.198).', 'error');
+            return null;
+        }
+        try {
+            localStorage.setItem('x32:x32ip', clean);
+        } catch (_) {}
+        if (typeof stagebuilderModule !== 'undefined' && typeof stagebuilderModule._syncX32IpDisplay === 'function') {
+            stagebuilderModule._syncX32IpDisplay();
+        }
+        return clean;
+    },
+
+    saveX32Config() {
+        const raw = document.getElementById('integration-x32-ip')?.value || '';
+        const ip = this._persistX32Ip(raw);
+        if (!ip) return;
+        this._applyX32State();
+        this.render();
+        this._showX32ModalStatus('✓ IP-adres opgeslagen (' + ip + ').', 'success');
+    },
+
+    async submitX32Connection() {
+        const raw = document.getElementById('integration-x32-ip')?.value || '';
+        const ip = this._persistX32Ip(raw);
+        if (!ip) return;
+
+        const submitBtn = document.getElementById('integration-x32-submit');
+        if (submitBtn) submitBtn.disabled = true;
+        this._showX32ModalStatus('Verbinden met X32 op ' + ip + '…', 'pending');
+
+        try {
+            const r = await fetch('/api/x32/presets/connect', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ip })
+            });
+            const data = await r.json().catch(() => ({}));
+            if (!r.ok) {
+                throw new Error(data.error || ('HTTP ' + r.status));
+            }
+            this._lastX32Connected = true;
+            this._lastX32Model = data.model || data.consoleName || 'X32';
+            this._applyX32State();
+            this.render();
+            this._showX32ModalStatus('✓ Verbonden met ' + this._lastX32Model + ' (' + ip + ').', 'success');
+            if (typeof stagebuilderModule !== 'undefined') {
+                stagebuilderModule._setUserDisconnectedFlag(false);
+                stagebuilderModule._syncX32IpDisplay();
+            }
+            setTimeout(() => this.closeX32Modal(), 700);
+        } catch (err) {
+            this._lastX32Connected = false;
+            this._applyX32State();
+            this.render();
+            this._showX32ModalStatus('✗ Niet bereikbaar (' + ip + '): ' + err.message, 'error');
+        } finally {
+            if (submitBtn) submitBtn.disabled = false;
+        }
     },
 
 };
