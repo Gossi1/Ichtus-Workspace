@@ -3495,21 +3495,18 @@ const stagebuilderModule = {
 
     _updateStandbyColorModeButton() {
         const btn = document.getElementById('sb-standby-mode-btn');
-        const statusText = document.getElementById('sb-standby-mode-status');
-        if (!btn || !statusText) return;
+        if (!btn) return;
         const mode = this.getStandbyColorMode();
         if (mode === 'color') {
             btn.classList.add('mode-color');
             btn.classList.remove('mode-black');
-            statusText.textContent = 'Kleur behouden';
-            statusText.className = 'sb-mode-status color';
-            btn.title = 'Standby kanalen: Kleur behouden (alleen tekst tussen haken). Klik om te wisselen naar Zwart met tekst.';
+            btn.setAttribute('aria-pressed', 'true');
+            btn.title = 'Standby kanalen: Kleur behouden. Klik om te wisselen naar Zwart met tekst.';
         } else {
             btn.classList.add('mode-black');
             btn.classList.remove('mode-color');
-            statusText.textContent = 'Zwart met tekst';
-            statusText.className = 'sb-mode-status black';
-            btn.title = 'Standby kanalen: Zwart scherm met tekst. Klik om te wisselen naar Kleur behouden.';
+            btn.setAttribute('aria-pressed', 'false');
+            btn.title = 'Standby kanalen: Zwart met tekst. Klik om te wisselen naar Kleur behouden.';
         }
     },
 

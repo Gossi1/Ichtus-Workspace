@@ -1631,22 +1631,51 @@
 #view-stagebuilder .sb-standby-mode-btn {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 8px;
     background: rgba(255, 255, 255, 0.05);
     border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 8px;
-    padding: 6px 12px;
-    color: #e2e8f0;
+    padding: 6px 10px;
+    color: #cbd5e1;
     font-size: 0.8rem;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+#view-stagebuilder .sb-standby-mode-btn.sb-standby-icon-btn {
+    width: 34px;
+    height: 32px;
+    padding: 0;
 }
 
 #view-stagebuilder .sb-standby-mode-btn:hover {
     background: rgba(255, 255, 255, 0.10);
     border-color: rgba(255, 255, 255, 0.28);
+    color: #ffffff;
     transform: translateY(-1px);
+}
+
+#view-stagebuilder .sb-standby-mode-btn .sb-appearance-icon {
+    display: block;
+    transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s ease;
+}
+
+#view-stagebuilder .sb-standby-mode-btn.mode-color {
+    background: #ffffff;
+    border-color: #ffffff;
+    color: #0f172a;
+}
+
+#view-stagebuilder .sb-standby-mode-btn.mode-color:hover {
+    background: #e2e8f0;
+    border-color: #e2e8f0;
+    color: #0f172a;
+}
+
+#view-stagebuilder .sb-standby-mode-btn.mode-color .sb-appearance-icon {
+    transform: rotate(180deg);
 }
 
 #view-stagebuilder .sb-standby-mode-btn .sb-mode-icon {
