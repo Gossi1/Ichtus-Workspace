@@ -11,13 +11,13 @@ const router = {
 
         // Handle initial hash or default view
         const hash = window.location.hash.replace('#', '');
-        const initialView = (hash && ['agenda', 'checklist', 'patchbay', 'analytics', 'setlist', 'dashboard', 'ndi', 'settings', 'stagebuilder', 'songidassigner', 'integration'].includes(hash)) ? hash : 'dashboard';
+        const initialView = (hash && ['agenda', 'checklist', 'patchbay', 'analytics', 'setlist', 'dashboard', 'ndi', 'settings', 'stagebuilder', 'songidassigner', 'integration', 'profile'].includes(hash)) ? hash : 'dashboard';
         
         this.navigate(initialView);
         
         window.addEventListener('hashchange', () => {
             const hash = window.location.hash.replace('#', '');
-            const view = (hash && ['agenda', 'checklist', 'patchbay', 'analytics', 'setlist', 'dashboard', 'ndi', 'settings', 'stagebuilder', 'songidassigner', 'integration'].includes(hash)) ? hash : 'dashboard';
+            const view = (hash && ['agenda', 'checklist', 'patchbay', 'analytics', 'setlist', 'dashboard', 'ndi', 'settings', 'stagebuilder', 'songidassigner', 'integration', 'profile'].includes(hash)) ? hash : 'dashboard';
             if (view !== this.currentView) {
                 this.navigate(view, false);
             }
@@ -120,6 +120,8 @@ const router = {
             songidassignerModule.init();
         } else if (view === 'integration' && typeof integrationModule !== 'undefined') {
             integrationModule.init();
+        } else if (view === 'profile' && typeof authModule !== 'undefined') {
+            authModule.renderProfileView();
         }
     }
 };

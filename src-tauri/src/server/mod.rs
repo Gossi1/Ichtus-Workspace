@@ -22,6 +22,7 @@ use tower_http::{
     set_header::SetResponseHeaderLayer,
 };
 
+pub mod auth;
 pub mod iem;
 pub mod ndi;
 pub mod propresenter;
@@ -46,6 +47,7 @@ pub struct ServerState {
     pub topic_store: topic_store::TopicStore,
     pub ndi_manager: ndi::NdiManager,
     pub x32_manager: x32::X32Manager,
+    pub auth_manager: auth::AuthManager,
     pub iem_manager: iem::IemManager,
     pub worshiptools_manager: worshiptools::WorshipToolsManager,
     pub system_manager: system::SystemManager,
@@ -333,6 +335,7 @@ pub async fn start_axum_server(
     let topic_store = topic_store::TopicStore::new();
     let ndi_manager = ndi::NdiManager::new();
     let x32_manager = x32::X32Manager::new();
+    let auth_manager = auth::AuthManager::new(data_dir.clone());
     let iem_manager = iem::IemManager::new(data_dir.clone(), ws_hub.clone());
     let worshiptools_manager =
         worshiptools::WorshipToolsManager::new(data_dir.clone(), ws_hub.clone(), http_client.clone());
@@ -349,6 +352,7 @@ pub async fn start_axum_server(
         topic_store,
         ndi_manager,
         x32_manager,
+        auth_manager,
         iem_manager,
         worshiptools_manager,
         system_manager,
@@ -437,6 +441,21 @@ pub async fn start_axum_server(
         .route(
             "/api/iem/x32-library",
             get(iem::iem_get_x32_library_handler).post(iem::iem_save_x32_library_handler),
+        )
+        // Local accounts & authentication (/api/auth/*)
+        .route("/api/auth/status", get(auth::auth_status_handler))
+        .route("/api/auth/setup", post(auth::auth_setup_handler))
+        .route("/api/auth/login", post(auth::auth_login_handler))
+        .route("/api/auth/logout", post(auth::auth_logout_handler))
+        .route("/api/auth/me", axum::routing::put(auth::auth_update_me_handler))
+        .route(
+            "/api/auth/users",
+            get(auth::admin_list_users_handler).post(auth::admin_create_user_handler),
+        )
+        .route(
+            "/api/auth/users/{id}",
+            axum::routing::put(auth::admin_update_user_handler)
+                .delete(auth::admin_delete_user_handler),
         )
         // Fase 4.7: Native Rust Setlist templates (/api/setlist/templates)
         .route(

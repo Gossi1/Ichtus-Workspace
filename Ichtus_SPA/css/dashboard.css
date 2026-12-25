@@ -581,6 +581,7 @@
     min-height: 0;
     overflow-y: auto;
     padding-right: 4px;
+    scrollbar-width: none;
 }
 
 .sl-song-list::-webkit-scrollbar {
@@ -3370,7 +3371,7 @@ body.is-editing .widget-body {
     margin: 0;
     display: flex;
     flex-direction: column;
-    overflow: visible;
+    overflow: hidden;
     width: 100%;
     height: 100%;
 }
@@ -3392,7 +3393,8 @@ body.is-editing .widget-body {
 }
 
 /* Ensure overflow:hidden wins over #view-dashboard.active .widget-body */
-#view-dashboard.active .widget-card[data-widget-id="mic-iem-monitor"] .widget-body {
+#view-dashboard.active .widget-card[data-widget-id="mic-iem-monitor"] .widget-body,
+#view-dashboard.active .widget-card[data-widget-id="playlist-overview"] .widget-body {
     overflow: hidden;
 }
 
@@ -3902,10 +3904,9 @@ body.is-editing .widget-body {
     background-color: var(--ichtus-orange, #f47920);
 }
 
-/* Firefox scrollbar */
+/* Custom scrollbar for playlist list (do not inherit scrollbar-color into .sl-song-list) */
 .plo-v2-playlist-list {
-    scrollbar-width: thin;
-    scrollbar-color: #334155 rgba(15, 23, 42, 0.3);
+    scrollbar-width: none;
 }
 
 /* Playlist section header items */
@@ -4462,3 +4463,71 @@ body.is-editing .widget-body {
 }
 
 
+
+
+/* Inline Dashboard Layout Creation & Rename inside Dropdown */
+.dash-layout-option {
+    display: flex !important;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.dash-layout-option.is-active .dash-layout-option-label {
+    color: var(--ichtus-orange, #f47920);
+    font-weight: 600;
+}
+
+.dash-layout-option-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dash-layout-inline-edit-btn {
+    width: 22px;
+    height: 22px;
+    min-width: 22px;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 6px !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: #a1a1aa;
+    font-size: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    opacity: 0.45;
+    transition: opacity 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+
+.dash-layout-option:hover .dash-layout-inline-edit-btn {
+    opacity: 1;
+}
+
+.dash-layout-inline-edit-btn:hover {
+    color: #fff;
+    background: rgba(244, 121, 32, 0.22) !important;
+    transform: none !important;
+}
+
+.dash-layout-option.is-editing {
+    padding: 4px 6px !important;
+}
+
+.dash-layout-inline-input {
+    width: 100%;
+    padding: 5px 8px;
+    border-radius: 7px;
+    border: 1px solid rgba(244, 121, 32, 0.65) !important;
+    background: rgba(0, 0, 0, 0.45) !important;
+    color: #fff !important;
+    font-size: 12.5px;
+    font-family: inherit;
+    outline: none;
+    box-sizing: border-box;
+}

@@ -168,6 +168,7 @@ const settingsModule = {
     saveSettings() {
         localStorage.setItem('ichtus_settings', JSON.stringify(this.settings));
         this.applySettings();
+        if (window.profilesModule) window.profilesModule.notifyPreferencesChanged();
     },
     
     getSetting(key) {
@@ -183,6 +184,9 @@ const settingsModule = {
             }
             // Re-render all visible views when language changes
             this.saveSettings();
+            if (window.profilesModule && typeof window.profilesModule.flushSave === 'function') {
+                window.profilesModule.flushSave();
+            }
             this.render();
             if (typeof router !== 'undefined' && router.currentView) {
                 router.navigate(router.currentView);

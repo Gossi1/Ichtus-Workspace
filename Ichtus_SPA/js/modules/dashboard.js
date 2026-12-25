@@ -37,6 +37,8 @@ const dashboardModule = {
         }
         if (this.initialized && this._lastView === 'dashboard') {
             this._updateRowHeight();
+            this._restoreWidgetSizes();
+            this._restoreWidgetPositions();
             try { this._initMicMonitor(); } catch (e) {}
             try { if (window.dashboardWidgets && window.dashboardWidgets.taskTracker) window.dashboardWidgets.taskTracker.init(); } catch (e) {}
             return;
@@ -110,9 +112,13 @@ const dashboardModule = {
         const grid = document.getElementById('widget-grid');
         if (!grid) return null;
         const rect = grid.getBoundingClientRect();
+        // When #view-dashboard is hidden (display: none), rect is 0x0 — do NOT return maxRows=1
+        // or _restoreWidgetSizes() will crush every widget down to a single 20px row.
+        if (rect.width <= 0 || rect.height <= 0) return null;
         // With grid-template-columns: 1fr, each column fills 1/36 of the container
         const colWidth = (rect.width - this.GAP_PX * (this.COL_COUNT - 1)) / this.COL_COUNT;
         const rowHeight = colWidth + this.GAP_PX;
+        if (rowHeight <= 0) return null;
         const maxRows = Math.max(1, Math.floor(rect.height / rowHeight));
         return { colWidth, rowHeight, maxRows, totalCols: this.COL_COUNT, gap: this.GAP_PX };
     },
@@ -469,6 +475,7 @@ const dashboardModule = {
             if (Object.keys(saved).length > 0) sizes[id] = saved;
         });
         try { localStorage.setItem('ichtus_dashboard_widget_sizes', JSON.stringify(sizes)); } catch (e) {}
+        if (!this._isApplyingLayout && window.profilesModule) window.profilesModule.notifyDashboardChanged();
     },
 
     _restoreWidgetSizes() {
@@ -585,6 +592,7 @@ const dashboardModule = {
                     layouts[activeLayout] = this.getCurrentState();
                     this.saveLayouts(layouts);
                 }
+                if (window.profilesModule) window.profilesModule.notifyDashboardChanged();
             }
         } catch (e) {}
     },
@@ -790,6 +798,7 @@ const dashboardModule = {
                 if (zoom && zoom !== 1) zooms[id] = zoom;
             });
             localStorage.setItem('ichtus_dashboard_widget_zoom', JSON.stringify(zooms));
+            if (!this._isApplyingLayout && window.profilesModule) window.profilesModule.notifyDashboardChanged();
         } catch (e) {}
     },
 
@@ -822,6 +831,7 @@ const dashboardModule = {
 
     saveLayouts(layouts) {
         try { localStorage.setItem('ichtus_dashboard_layouts', JSON.stringify(layouts)); } catch (e) {}
+        if (!this._isApplyingLayout && window.profilesModule) window.profilesModule.notifyDashboardChanged();
     },
 
     getActiveLayoutName() {
@@ -830,9 +840,10 @@ const dashboardModule = {
 
     setActiveLayoutName(name) {
         localStorage.setItem('ichtus_active_layout', name);
+        if (!this._isApplyingLayout && window.profilesModule) window.profilesModule.notifyDashboardChanged();
     },
 
-    populateLayoutSelector() {
+    populateLayoutSelector(editingName = null) {
         const optionsContainer = document.getElementById('custom-select-options');
         if (!optionsContainer) return;
         optionsContainer.innerHTML = '';
@@ -840,7 +851,7 @@ const dashboardModule = {
         const defaultOpt = document.createElement('div');
         defaultOpt.className = 'custom-option';
         defaultOpt.setAttribute('data-value', '__default__');
-        defaultOpt.textContent = i18n.t('dashboard_layout_default') || 'Default';
+        defaultOpt.textContent = 'Default';
         defaultOpt.addEventListener('click', () => this.selectCustomOption(defaultOpt));
         optionsContainer.appendChild(defaultOpt);
 
@@ -848,24 +859,108 @@ const dashboardModule = {
         const activeName = this.getActiveLayoutName();
         Object.keys(layouts).forEach(name => {
             const opt = document.createElement('div');
-            opt.className = 'custom-option';
+            opt.className = 'custom-option dash-layout-option' + (name === activeName ? ' is-active' : '');
             opt.setAttribute('data-value', name);
-            opt.textContent = name + (name === activeName ? ' ' + (i18n.t('dashboard_layout_active') || '(active)') : '');
+
+            if (editingName === name) {
+                opt.classList.add('is-editing');
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.className = 'dash-layout-inline-input';
+                input.value = name;
+                input.maxLength = 40;
+                input.addEventListener('click', (e) => e.stopPropagation());
+
+                let committed = false;
+                const commit = () => {
+                    if (committed) return;
+                    committed = true;
+                    const trimmed = input.value.trim();
+                    if (trimmed && trimmed !== name && trimmed !== '__default__') {
+                        const cur = this.loadLayouts();
+                        if (!cur[trimmed]) {
+                            this.renameLayout(name, trimmed);
+                        }
+                    }
+                    this.populateLayoutSelector();
+                };
+
+                input.addEventListener('keydown', (e) => {
+                    e.stopPropagation();
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        commit();
+                    } else if (e.key === 'Escape') {
+                        e.preventDefault();
+                        committed = true;
+                        this.populateLayoutSelector();
+                    }
+                });
+                input.addEventListener('blur', commit);
+
+                opt.appendChild(input);
+                optionsContainer.appendChild(opt);
+                setTimeout(() => {
+                    input.focus();
+                    input.select();
+                }, 10);
+                return;
+            }
+
+            const label = document.createElement('span');
+            label.className = 'dash-layout-option-label';
+            label.textContent = name;
+
+            const editBtn = document.createElement('button');
+            editBtn.type = 'button';
+            editBtn.className = 'dash-layout-inline-edit-btn';
+            editBtn.title = 'Naam wijzigen';
+            editBtn.textContent = '✎';
+            editBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.populateLayoutSelector(name);
+            });
+
+            opt.appendChild(label);
+            opt.appendChild(editBtn);
             opt.addEventListener('click', () => this.selectCustomOption(opt));
             optionsContainer.appendChild(opt);
         });
 
         const addNewOpt = document.createElement('div');
-        addNewOpt.className = 'custom-option';
+        addNewOpt.className = 'custom-option dash-layout-add-new';
         addNewOpt.setAttribute('data-value', '__new__');
         addNewOpt.textContent = '＋ Nieuw dashboard...';
-        addNewOpt.addEventListener('click', () => this.selectCustomOption(addNewOpt));
+        addNewOpt.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.createNewLayoutInline();
+        });
         optionsContainer.appendChild(addNewOpt);
 
         const triggerText = document.getElementById('custom-select-text');
         if (triggerText) {
-            triggerText.textContent = activeName === '__default__' ? (i18n.t('dashboard_layout_default') || 'Default') : activeName;
+            triggerText.textContent = activeName === '__default__' ? 'Default' : activeName;
         }
+    },
+
+    createNewLayoutInline() {
+        const layouts = this.loadLayouts();
+        let idx = Object.keys(layouts).length + 2;
+        let baseName = `Dashboard ${idx}`;
+        while (layouts[baseName]) {
+            idx += 1;
+            baseName = `Dashboard ${idx}`;
+        }
+
+        layouts[baseName] = this.getCurrentState();
+        this.saveLayouts(layouts);
+        this.setActiveLayoutName(baseName);
+        this.applyLayout(baseName);
+
+        // Keep dropdown open and focus the new layout's name inline
+        const dropdown = document.getElementById('dashboardDropdown');
+        if (dropdown) dropdown.classList.add('open');
+        this.populateLayoutSelector(baseName);
     },
 
     getCurrentState() {
@@ -971,31 +1066,45 @@ const dashboardModule = {
             }
             this._restoreWidgetZoom();
         } else {
-            // Fallback for default layout if no saved state exists yet:
-            // Just restore all hardcoded/default widgets in their initial state.
-            const defaultWidgetIds = ['propresenter-playlist', 'playlist-overview', 'mic-iem-monitor'];
-            defaultWidgetIds.forEach(id => {
-                const card = grid.querySelector(`[data-widget-id="${id}"]`);
+            // Clean default 3-column layout for new users / fresh dashboards
+            const defaultLayout = [
+                { id: 'mic-iem-monitor',   col: 1,  row: 1, span: 10, rowSpan: 12 },
+                { id: 'playlist-overview', col: 11, row: 1, span: 14, rowSpan: 16 },
+                { id: 'task-tracker',      col: 25, row: 1, span: 12, rowSpan: 13 },
+            ];
+            const defaultIds = defaultLayout.map(w => w.id);
+
+            // Remove any leftover cards from a previously signed-in user
+            grid.querySelectorAll('.widget-card').forEach(card => {
+                const id = card.dataset.widgetId;
+                if (id && !defaultIds.includes(id)) {
+                    card.remove();
+                }
+            });
+
+            const defaultSizes = {};
+            defaultLayout.forEach(cfg => {
+                let card = grid.querySelector(`[data-widget-id="${cfg.id}"]`);
                 if (!card) {
-                    const html = this.getWidgetTemplate(id);
+                    const html = this.getWidgetTemplate(cfg.id);
                     if (html) {
                         const wrapper = document.createElement('div');
                         wrapper.innerHTML = html;
-                        const newCard = wrapper.firstElementChild;
-                        if (newCard) grid.appendChild(newCard);
+                        card = wrapper.firstElementChild;
+                        if (card) grid.appendChild(card);
                     }
+                } else {
+                    grid.appendChild(card);
+                }
+                if (card) {
+                    card.style.gridColumn = `${cfg.col} / span ${cfg.span}`;
+                    card.style.gridRow = `${cfg.row} / span ${cfg.rowSpan}`;
+                    card.dataset.widgetSpan = String(cfg.span);
+                    card.dataset.widgetRowSpan = String(cfg.rowSpan);
+                    defaultSizes[cfg.id] = { span: cfg.span, rowSpan: cfg.rowSpan };
                 }
             });
-            // Reset grid column / row styles to default span
-            grid.querySelectorAll('.widget-card').forEach(card => {
-                const id = card.dataset.widgetId;
-                const span = this._getDefaultSpan(id);
-                const rowSpan = this._getDefaultRowSpan(id);
-                card.style.gridColumn = `span ${span}`;
-                card.style.gridRow = `span ${rowSpan}`;
-                card.dataset.widgetSpan = String(span);
-                card.dataset.widgetRowSpan = String(rowSpan);
-            });
+            try { localStorage.setItem('ichtus_dashboard_widget_sizes', JSON.stringify(defaultSizes)); } catch (e) {}
         }
 
         // Reset style dimensions and heights to default card styling
@@ -1044,7 +1153,12 @@ const dashboardModule = {
 
     selectCustomOption(element) {
         const value = element.getAttribute('data-value');
-        const text = element.textContent;
+        if (value === '__new__') {
+            this.createNewLayoutInline();
+            return;
+        }
+        const labelEl = element.querySelector('.dash-layout-option-label');
+        const text = labelEl ? labelEl.textContent : element.textContent;
         document.getElementById('custom-select-text').textContent = text;
         
         const options = document.querySelectorAll('.custom-dropdown .dropdown-option');
@@ -1508,13 +1622,23 @@ const dashboardModule = {
             this.populateLayoutSelector();
             return;
         }
-        const name = prompt(i18n.t('dashboard_layout_save_prompt') || 'Save layout as:');
-        if (!name || !name.trim()) return;
-        const layouts = this.loadLayouts();
-        layouts[name.trim()] = this.getCurrentState();
-        this.saveLayouts(layouts);
-        this.setActiveLayoutName(name.trim());
-        this.populateLayoutSelector();
+        this.showPromptModal({
+            title: i18n.t('dashboard_layout_save_prompt') || 'Layout opslaan als',
+            subtitle: 'Geef een naam op voor deze dashboard-layout.',
+            placeholder: 'Bijv. Zondagochtend, Geluid...',
+            confirmText: 'Opslaan',
+            validate: (val) => {
+                if (val === '__default__') return 'Deze naam is gereserveerd.';
+                return null;
+            },
+            onConfirm: (trimmed) => {
+                const layouts = this.loadLayouts();
+                layouts[trimmed] = this.getCurrentState();
+                this.saveLayouts(layouts);
+                this.setActiveLayoutName(trimmed);
+                this.populateLayoutSelector();
+            }
+        });
     },
 
     deleteLayout(name) {
@@ -1580,11 +1704,24 @@ const dashboardModule = {
                 renameBtn.textContent = '✎';
                 renameBtn.title = i18n.t('dashboard_layout_rename') || 'Rename';
                 renameBtn.addEventListener('click', () => {
-                    const newName = prompt(i18n.t('dashboard_layout_rename_prompt') || 'Rename layout to:', name);
-                    if (newName && this.renameLayout(name, newName)) {
-                        modal.remove();
-                        this.manageLayout();
-                    }
+                    this.showPromptModal({
+                        title: i18n.t('dashboard_layout_rename') || 'Layout hernoemen',
+                        subtitle: `Kies een nieuwe naam voor "${name}".`,
+                        defaultValue: name,
+                        confirmText: 'Hernoemen',
+                        validate: (val) => {
+                            if (val === '__default__') return 'Deze naam is gereserveerd.';
+                            const existing = this.loadLayouts();
+                            if (val !== name && existing[val]) return 'Er bestaat al een dashboard met deze naam.';
+                            return null;
+                        },
+                        onConfirm: (newName) => {
+                            if (this.renameLayout(name, newName)) {
+                                modal.remove();
+                                this.manageLayout();
+                            }
+                        }
+                    });
                 });
                 
                 const duplicateBtn = document.createElement('button');
@@ -1695,50 +1832,188 @@ const dashboardModule = {
         modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
     },
 
+    showPromptModal({ title, subtitle = '', placeholder = '', defaultValue = '', confirmText = 'Opslaan', validate = null, onConfirm }) {
+        const existing = document.getElementById('dash-prompt-modal-overlay');
+        if (existing) existing.remove();
+
+        const overlay = document.createElement('div');
+        overlay.id = 'dash-prompt-modal-overlay';
+        overlay.className = 'profiles-modal-overlay';
+
+        const modal = document.createElement('div');
+        modal.className = 'profiles-modal';
+        modal.style.maxWidth = '440px';
+        modal.setAttribute('role', 'dialog');
+        modal.setAttribute('aria-modal', 'true');
+
+        const header = document.createElement('div');
+        header.className = 'profiles-modal-header';
+
+        const titleWrap = document.createElement('div');
+        titleWrap.className = 'profiles-modal-title-wrap';
+        const h3 = document.createElement('h3');
+        h3.className = 'profiles-modal-title';
+        h3.textContent = title;
+        titleWrap.appendChild(h3);
+        if (subtitle) {
+            const p = document.createElement('p');
+            p.className = 'profiles-modal-subtitle';
+            p.textContent = subtitle;
+            titleWrap.appendChild(p);
+        }
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'profiles-modal-close';
+        closeBtn.textContent = '×';
+        closeBtn.setAttribute('aria-label', 'Sluiten');
+
+        header.appendChild(titleWrap);
+        header.appendChild(closeBtn);
+
+        const body = document.createElement('div');
+        body.className = 'profiles-modal-body';
+
+        const form = document.createElement('form');
+        form.className = 'profiles-form';
+
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'profiles-input';
+        input.placeholder = placeholder;
+        input.value = defaultValue;
+        input.maxLength = 48;
+        input.required = true;
+
+        const errBox = document.createElement('div');
+        errBox.className = 'profiles-error hidden';
+
+        const actions = document.createElement('div');
+        actions.className = 'profiles-actions';
+
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'profiles-btn profiles-btn-secondary';
+        cancelBtn.textContent = 'Annuleren';
+
+        const okBtn = document.createElement('button');
+        okBtn.type = 'submit';
+        okBtn.className = 'profiles-btn profiles-btn-primary';
+        okBtn.textContent = confirmText;
+
+        actions.appendChild(cancelBtn);
+        actions.appendChild(okBtn);
+        form.appendChild(input);
+        form.appendChild(errBox);
+        form.appendChild(actions);
+        body.appendChild(form);
+        modal.appendChild(header);
+        modal.appendChild(body);
+        overlay.appendChild(modal);
+
+        const cleanup = () => {
+            document.removeEventListener('keydown', onKey);
+            overlay.remove();
+        };
+        const onKey = (e) => {
+            if (e.key === 'Escape') cleanup();
+        };
+        document.addEventListener('keydown', onKey);
+        closeBtn.addEventListener('click', cleanup);
+        cancelBtn.addEventListener('click', cleanup);
+        overlay.addEventListener('click', (e) => {
+            if (e.target === overlay) cleanup();
+        });
+
+        form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            errBox.classList.add('hidden');
+            const trimmed = input.value.trim();
+            if (!trimmed) {
+                errBox.textContent = 'Vul een naam in.';
+                errBox.classList.remove('hidden');
+                input.focus();
+                return;
+            }
+            if (typeof validate === 'function') {
+                const errMsg = validate(trimmed);
+                if (errMsg) {
+                    errBox.textContent = errMsg;
+                    errBox.classList.remove('hidden');
+                    input.focus();
+                    return;
+                }
+            }
+            cleanup();
+            if (typeof onConfirm === 'function') onConfirm(trimmed);
+        });
+
+        document.body.appendChild(overlay);
+        setTimeout(() => {
+            input.focus();
+            input.select();
+        }, 30);
+    },
+
     createNewLayout(name) {
-        if (!name) {
-            name = prompt(i18n.t('dashboard_layout_new_prompt') || 'Naam voor het nieuwe dashboard:');
-        }
-        if (!name || !name.trim()) return;
-        const trimmed = name.trim();
-        if (trimmed === '__default__') {
-            alert('Deze naam is gereserveerd.');
+        const finalize = (trimmed) => {
+            const layouts = this.loadLayouts();
+            layouts[trimmed] = this.getCurrentState();
+            this.saveLayouts(layouts);
+            this.setActiveLayoutName(trimmed);
+            this.applyLayout(trimmed);
+            this.populateLayoutSelector();
+        };
+
+        if (name && name.trim()) {
+            const trimmed = name.trim();
+            const layouts = this.loadLayouts();
+            if (trimmed !== '__default__' && !layouts[trimmed]) {
+                finalize(trimmed);
+            }
             return;
         }
-        const layouts = this.loadLayouts();
-        if (layouts[trimmed]) {
-            alert('Er bestaat al een dashboard met deze naam.');
-            return;
-        }
-        layouts[trimmed] = this.getCurrentState();
-        this.saveLayouts(layouts);
-        this.setActiveLayoutName(trimmed);
-        this.applyLayout(trimmed);
-        
-        this.populateLayoutSelector();
+
+        this.showPromptModal({
+            title: 'Nieuw dashboard',
+            subtitle: i18n.t('dashboard_layout_new_prompt') || 'Geef je nieuwe dashboard een naam.',
+            placeholder: 'Bijv. Beamer, Geluid, Zondagdienst...',
+            confirmText: 'Aanmaken',
+            validate: (val) => {
+                if (val === '__default__') return 'Deze naam is gereserveerd.';
+                const layouts = this.loadLayouts();
+                if (layouts[val]) return 'Er bestaat al een dashboard met deze naam.';
+                return null;
+            },
+            onConfirm: finalize
+        });
     },
 
     duplicateLayout(layoutName) {
         if (!layoutName) layoutName = this.getActiveLayoutName();
-        const newName = prompt(i18n.t('dashboard_layout_duplicate_prompt') || 'Naam voor het gedupliceerde dashboard:', `${layoutName} (Kopie)`);
-        if (!newName || !newName.trim()) return;
-        const trimmed = newName.trim();
-        if (trimmed === '__default__') {
-            alert('Deze naam is gereserveerd.');
-            return;
-        }
-        const layouts = this.loadLayouts();
-        if (layouts[trimmed]) {
-            alert('Er bestaat al een dashboard met deze naam.');
-            return;
-        }
-        const sourceState = layoutName === '__default__' ? this.getCurrentState() : layouts[layoutName];
-        layouts[trimmed] = JSON.parse(JSON.stringify(sourceState));
-        this.saveLayouts(layouts);
-        this.setActiveLayoutName(trimmed);
-        this.applyLayout(trimmed);
-        
-        this.populateLayoutSelector();
+        const defaultCopy = layoutName === '__default__' ? 'Default (Kopie)' : `${layoutName} (Kopie)`;
+
+        this.showPromptModal({
+            title: 'Dashboard dupliceren',
+            subtitle: i18n.t('dashboard_layout_duplicate_prompt') || 'Geef een naam op voor het gedupliceerde dashboard.',
+            defaultValue: defaultCopy,
+            confirmText: 'Dupliceren',
+            validate: (val) => {
+                if (val === '__default__') return 'Deze naam is gereserveerd.';
+                const layouts = this.loadLayouts();
+                if (layouts[val]) return 'Er bestaat al een dashboard met deze naam.';
+                return null;
+            },
+            onConfirm: (trimmed) => {
+                const layouts = this.loadLayouts();
+                const sourceState = layoutName === '__default__' ? this.getCurrentState() : layouts[layoutName];
+                layouts[trimmed] = JSON.parse(JSON.stringify(sourceState));
+                this.saveLayouts(layouts);
+                this.setActiveLayoutName(trimmed);
+                this.applyLayout(trimmed);
+                this.populateLayoutSelector();
+            }
+        });
     },
 
     async saveToCloud() {

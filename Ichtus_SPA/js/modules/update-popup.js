@@ -90,8 +90,8 @@ const updatePopup = {
         if (changelogEl) {
             if (payload.commits && payload.commits.length) {
                 changelogEl.innerHTML = `
-                    <div class="up-changelog-title">Wat is er nieuw</div>
-                    <ul class="up-changelog-list">
+                    <div class="ichtus-update-changelog-title">Wat is er nieuw</div>
+                    <ul class="ichtus-update-changelog-list">
                         ${payload.commits.map((c) => `
                             <li>
                                 <span class="up-commit-subject">${this._esc(c.subject)}</span>
@@ -105,7 +105,7 @@ const updatePopup = {
                 `;
             } else {
                 changelogEl.innerHTML = `
-                    <div class="up-changelog-title">Wat is er nieuw</div>
+                    <div class="ichtus-update-changelog-title">Wat is er nieuw</div>
                     <div class="up-changelog-empty">Geen changelog beschikbaar voor deze update.</div>
                 `;
             }

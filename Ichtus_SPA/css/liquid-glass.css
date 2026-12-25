@@ -103,7 +103,8 @@ html.liquid-glass #view-ndi,
 html.liquid-glass #view-setlist,
 html.liquid-glass #view-stagebuilder,
 html.liquid-glass #view-settings.active,
-html.liquid-glass #view-integration.active {
+html.liquid-glass #view-integration.active,
+html.liquid-glass #view-profile.active {
   background: transparent !important;
   background-color: transparent !important;
 }
@@ -247,19 +248,55 @@ html.liquid-glass .toolbar,
 html.liquid-glass .settings-panel-block,
 html.liquid-glass .canvas-wrapper,
 html.liquid-glass .dash-widget,
-html.liquid-glass .widget-card,
-html.liquid-glass .metric-card {
+html.liquid-glass .metric-card,
+html.liquid-glass .matte-card {
   background: var(--glass-bg) !important;
   backdrop-filter: var(--fluid-blur) !important;
   -webkit-backdrop-filter: var(--fluid-blur) !important;
   border: 1px solid var(--glass-border) !important;
   border-radius: var(--radius-card);
   box-shadow: var(--liquid-specular), var(--liquid-shadow) !important;
+  isolation: isolate;
+  transform: translateZ(0);
   transition:
     background 0.3s var(--liquid-spring),
     border-color 0.3s var(--liquid-spring),
     box-shadow 0.3s var(--liquid-spring),
     transform 0.3s var(--liquid-spring);
+}
+
+/* Widget cards: place backdrop-filter on a leaf ::before layer so scrolling
+   children (.sl-song-list, etc.) never cause WebView2/Chromium backdrop-filter seams */
+html.liquid-glass .widget-card {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid var(--glass-border) !important;
+  border-radius: var(--radius-card);
+  box-shadow: var(--liquid-specular), var(--liquid-shadow) !important;
+  isolation: isolate;
+  transition:
+    border-color 0.3s var(--liquid-spring),
+    box-shadow 0.3s var(--liquid-spring),
+    transform 0.3s var(--liquid-spring);
+}
+
+html.liquid-glass .widget-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: var(--glass-bg);
+  backdrop-filter: var(--fluid-blur);
+  -webkit-backdrop-filter: var(--fluid-blur);
+}
+
+html.liquid-glass .widget-card > .widget-header,
+html.liquid-glass .widget-card > .widget-body {
+  position: relative;
+  z-index: 1;
 }
 
 html.liquid-glass .glass-matte:hover,
@@ -288,6 +325,8 @@ html.liquid-glass .mic-card:hover {
 
 /* ==================== MODALS, POPUPS & FLOATING OVERLAYS ==================== */
 html.liquid-glass .modal-content,
+html.liquid-glass .profiles-modal,
+html.liquid-glass .auth-gate-card,
 html.liquid-glass .update-popup-card,
 html.liquid-glass .context-menu,
 html.liquid-glass .toast-notification {

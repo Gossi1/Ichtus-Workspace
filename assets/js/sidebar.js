@@ -19,6 +19,7 @@ function toggleSidebar() {
     const isCollapsed = sidebar.classList.toggle('collapsed');
     body.classList.toggle('sidebar-collapsed', isCollapsed);
     localStorage.setItem('ichtus_sidebar_collapsed', isCollapsed ? 'true' : 'false');
+    if (window.profilesModule) window.profilesModule.notifyPreferencesChanged();
 }
 
 function initSidebar() {

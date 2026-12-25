@@ -103,6 +103,11 @@ if (typeof settingsModule !== 'undefined') {
     settingsModule.applyLiquidGlass();
 }
 
+// Initialize local profiles (loads active profile's dashboard + preferences from Host)
+if (typeof profilesModule !== 'undefined' && typeof profilesModule.init === 'function') {
+    profilesModule.init();
+}
+
 // Auto-connect to ProPresenter if credentials were saved previously.
 // Runs silently; the rest of the app can then rely on the API being up.
 if (typeof integrationModule !== 'undefined' && typeof integrationModule.autoConnectProPresenter === 'function') {

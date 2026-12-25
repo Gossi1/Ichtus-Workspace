@@ -22,7 +22,8 @@
     <!-- Layer 3: Page-specific styles -->
 
     <link rel='stylesheet' href='css/settings.css?v=2'>
-    <link rel='stylesheet' href='css/dashboard.css?v=16'>
+    <link rel='stylesheet' href='css/profiles.css?v=12'>
+    <link rel='stylesheet' href='css/dashboard.css?v=18'>
     <link rel='stylesheet' href='css/agenda.css?v=6'>
     <link rel='stylesheet' href='css/patchbay.css?v=1'>
     <link rel='stylesheet' href='css/analytics.css?v=1'>
@@ -35,7 +36,7 @@
     <link rel='stylesheet' href='css/integration.css?v=1'>
     <link rel='stylesheet' href='css/songidassigner.css?v=3'>
     <!-- Layer 4: Optional Liquid Glass theme (activated via html.liquid-glass) -->
-    <link rel='stylesheet' href='css/liquid-glass.css?v=13'>
+    <link rel='stylesheet' href='css/liquid-glass.css?v=16'>
     <!-- Critical CSS: splash screen — geladen voor eerste paint -->
     <style>
         #splash-screen {
@@ -282,9 +283,20 @@
             </ul>
         </div>
 
-        <!-- Sidebar Footer: Notifications + Settings + Expand/Collapse Toggle -->
+        <!-- Sidebar Footer: Profile + Notifications + Settings + Expand/Collapse Toggle -->
         <div class='sidebar-footer'>
             <ul class='sidebar-menu sidebar-footer-menu'>
+                <li id='nav-profile-item' data-view='profile'>
+                    <a href='#' id='sidebar-profile-btn' onclick="if(window.router) router.navigate('profile'); return false;" title='Profiel & Account'>
+                        <div class='sidebar-icon'>
+                            <span id='sidebar-profile-avatar' class='sidebar-profile-avatar is-guest'>★</span>
+                        </div>
+                        <span class='sidebar-text'>
+                            <span id='sidebar-profile-name'>Inloggen</span>
+                            <span class='sidebar-profile-sub'>Account</span>
+                        </span>
+                    </a>
+                </li>
                 <li id='nav-notifications-item'>
                     <a href='#' onclick="if(window.ichtusNotifications) window.ichtusNotifications.toggle(event); return false;" title='Meldingen'>
                         <div class='sidebar-icon'>
@@ -307,6 +319,18 @@
                         </div>
                         <span class='sidebar-text' data-i18n='nav_settings'>Instellingen</span>
                         <span id='badge-settings' class='sidebar-badge hidden' title='Update beschikbaar'>⬆</span>
+                    </a>
+                </li>
+                <li id='nav-logout-item' class='hidden'>
+                    <a href='#' onclick="if(window.authModule) window.authModule.logout(); return false;" title='Uitloggen'>
+                        <div class='sidebar-icon'>
+                            <svg class='sidebar-nav-icon' viewBox='0 0 24 24'>
+                                <path d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'></path>
+                                <polyline points='16 17 21 12 16 7'></polyline>
+                                <line x1='21' y1='12' x2='9' y2='12'></line>
+                            </svg>
+                        </div>
+                        <span class='sidebar-text'>Uitloggen</span>
                     </a>
                 </li>
             </ul>
@@ -2305,7 +2329,7 @@
                 <header class='dashboard-header dash-top-bar' aria-label='Workspace top header'>
                     <!-- Left: Crisp Greeting + Subtle Layout Switcher -->
                     <div class='dash-top-left'>
-                        <h1 class='dash-greeting'>Hi, Shamir!</h1>
+                        <h1 id='dash-greeting' class='dash-greeting'>Hi!</h1>
                         <div class='custom-dropdown dash-layout-pill' id='dashboardDropdown'>
                             <div class='dropdown-trigger' onclick="dashboardModule.toggleCustomDropdown()">
                                 <span id='custom-select-text'>Main Service Dashboard</span>
@@ -2351,13 +2375,16 @@
                             </svg>
                         </button>
 
-                        <div class='dash-avatar-badge' title='Shamir'>SR</div>
+                        <div id='dash-avatar-badge' class='dash-avatar-badge' onclick="if(window.router) router.navigate('profile')" style='cursor: pointer;' title='Profiel'>★</div>
                     </div>
                 </header>
             </div>
             <div id='widget-grid' class='widget-grid'>
             </div>
         </div>
+
+        <!-- PROFILE VIEW (2-Column Matte Bento Profile Page) -->
+        <div id='view-profile' class='app-view hidden'></div>
 
         <!-- STAGE BUILDER VIEW — Roster → X32 Channel Recaller.
              Roster assignments from the worshiptools-sync Chrome extension
@@ -2687,7 +2714,7 @@
     <script src='../assets/js/sidebar.js'></script>
     <script src='js/router.js'></script>
     <script src='js/state.js'></script>
-    <script src='js/modules/dashboard.js?v=4'></script>
+    <script src='js/modules/dashboard.js?v=8'></script>
     <!-- Dashboard sub-modules (widgets) -->
     <script src='js/modules/dashboard/widgets/propresenter.js?v=2'></script>
     <script src='js/modules/dashboard/widgets/playlist-overview.js?v=5'></script>
@@ -2746,6 +2773,7 @@
     <script src='js/modules/analytics.js'></script>
     <script src='js/modules/ndi.js'></script>
     <script src='js/modules/settings.js'></script>
+    <script src='js/modules/profiles.js?v=14'></script>
     <script src='js/modules/integration.js?v=1'></script>
     <script src='js/modules/stagebuilder.js?v=2'></script>
     <script src='js/modules/songidassigner.js'></script>
