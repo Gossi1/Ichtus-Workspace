@@ -65,14 +65,14 @@ const stagebuilderModule = {
     isDoopdienst: false,
     standbyColorMode: 'black', // 'black' (backlight off) or 'color' (keep instrument/role color)
     DEFAULT_CHANNEL_ROUTING: {
-        1:  { name: 'WL Zang', short: 'WL MIC', icon: 1, color: 2 },
-        2:  { name: 'Zang 2', short: 'MIC 2', icon: 1, color: 2 },
-        3:  { name: 'Zang 3', short: 'MIC 3', icon: 1, color: 2 },
-        4:  { name: 'WL Inst', short: 'WL INST', icon: 17, color: 5 },
-        5:  { name: 'Zang 4', short: 'MIC 4', icon: 1, color: 2 },
-        6:  { name: 'Zang 5', short: 'MIC 5', icon: 1, color: 2 },
+        1:  { name: 'Zang 1', short: 'MIC 1', icon: 51, color: 6 },
+        2:  { name: 'Zang 2', short: 'MIC 2', icon: 51, color: 6 },
+        3:  { name: 'Zang 3', short: 'MIC 3', icon: 51, color: 6 },
+        4:  { name: 'Piano Mic', short: 'PIANO MIC', icon: 50, color: 6 },
+        5:  { name: 'Gitaar Mic', short: 'GTR MIC', icon: 50, color: 6 },
+        6:  { name: 'Extra Mic', short: 'EXTRA MIC', icon: 50, color: 6 },
         7:  { name: 'Doop Mic', short: 'DOOP', icon: 1, isBaptism: true, color: 4 },
-        8:  { name: 'Basgitaar', short: 'BASS', icon: 20, color: 5 },
+        8:  { name: 'Basgitaar', short: 'BASS', icon: 20, color: 3 },
         9:  { name: 'Elek Gitaar', short: 'E-GTR', icon: 19, color: 3 },
         10: { name: 'Akoust Gitaar', short: 'AcousticGTR', icon: 18, color: 3 },
         11: { name: 'Piano L', short: 'PIANO L', icon: 16, isFixed: true, color: 3 },
@@ -2705,8 +2705,12 @@ const stagebuilderModule = {
         let restoreResult = { count: 0, channels: [] };
         if (muteUnused) {
             if (btn) btn.textContent = 'Muting ongebruikt…';
-            muteResult = await this.muteUnassignedChannels();
+            // Explicit "Ja, uitschakelen" always turns unused channels dark/off
+            // regardless of the previous Standby kanalen toggle state.
+            this.setStandbyColorMode('black', { skipX32: true });
+            muteResult = await this.muteUnassignedChannels({ forceDark: true });
         } else {
+            this.setStandbyColorMode('color', { skipX32: true });
             const unassigned = this._getUnassignedChannels();
             if (unassigned.length > 0) {
                 if (btn) btn.textContent = 'Standaard strips…';
@@ -2826,7 +2830,8 @@ const stagebuilderModule = {
      * assigned to a roster row (main channel or singing-guitarist vox channel)
      * are left untouched. Used before a service to reset and silence unused inputs.
      */
-    async muteUnassignedChannels() {
+    async muteUnassignedChannels(opts) {
+        const forceDark = !!(opts && opts.forceDark);
         if (!this._x32DiscoveredPresets) {
             this.showToast('X32 niet gepolld — klik Poll.', 'error');
             return { count: 0, channels: [] };
@@ -2888,7 +2893,7 @@ const stagebuilderModule = {
                 const ghostName = rawShort.length > 10 ? rawShort.substring(0, 12) : ('[' + rawShort + ']');
                 const ghostIcon = (routing && routing.icon) || 0;
 
-                const standbyColor = this._getChannelStandbyColor(ch, null);
+                const standbyColor = forceDark ? 0 : this._getChannelStandbyColor(ch, null);
 
                 messages.push({
                     address: '/ch/' + chStr + '/mix/fader',
@@ -3465,14 +3470,16 @@ const stagebuilderModule = {
         return 'black';
     },
 
-    setStandbyColorMode(mode) {
+    setStandbyColorMode(mode, opts) {
         this.standbyColorMode = (mode === 'color') ? 'color' : 'black';
         try {
             localStorage.setItem('ichtus.sb.standbyColorMode', this.standbyColorMode);
         } catch (_) {}
         this._updateStandbyColorModeButton();
         this._renderChannelStrip();
-        this._applyStandbyColorModeToX32();
+        if (!opts || !opts.skipX32) {
+            this._applyStandbyColorModeToX32();
+        }
     },
 
     toggleStandbyColorMode() {
@@ -3510,16 +3517,10 @@ const stagebuilderModule = {
         const mode = this.getStandbyColorMode();
         if (mode === 'black') return 0; // 0 = backlight off / black on X32
 
-        // mode === 'color': keep instrument / role color
-        if (ch === 7) return 4; // Blue for Doop
-        if (ch === 8) return 5; // Teal/Cyan for Bass
-        if (ch === 9 || ch === 10) return 3; // Yellow for Guitars
-        if (owner) {
-            return owner.isVox ? 2 : 5; // Vox: green (2), Instrument: cyan/teal (5)
-        }
-        if (ch >= 1 && ch <= 6) return 2; // Green for Vocals
+        // mode === 'color': use the standard color from DEFAULT_CHANNEL_ROUTING
         const routing = this.DEFAULT_CHANNEL_ROUTING[ch];
-        return routing ? (routing.color || 2) : 2;
+        if (routing && routing.color != null) return routing.color;
+        return 6;
     },
 
     async _applyStandbyColorModeToX32() {
@@ -3586,7 +3587,7 @@ const stagebuilderModule = {
             color = 4; // Blue
             icon = 1;
         } else if (ch === 8) {
-            color = 5; // Teal/Cyan for Bass
+            color = 3; // Yellow for Bass
             icon = 20;
         } else if (ch === 9) {
             color = 6; // Magenta for Elec Guitar
@@ -3763,13 +3764,17 @@ const stagebuilderModule = {
 
             let colorAttr = '';
             if (!isActive && colorMode === 'color') {
-                let colorName = 'green';
-                if (ch === 7) colorName = 'blue';
-                else if (ch === 8) colorName = 'teal';
-                else if (ch === 9 || ch === 10) colorName = 'yellow';
-                else if (ch === 11 || ch === 12) colorName = 'amber';
-                else if (ch === 13 || ch === 14) colorName = 'cyan';
-                else if (owner && !owner.isVox) colorName = 'teal';
+                const x32ToCssColor = {
+                    1: 'red',
+                    2: 'green',
+                    3: 'yellow',
+                    4: 'blue',
+                    5: 'magenta',
+                    6: 'cyan',
+                    7: 'white'
+                };
+                const stdColor = routing && routing.color != null ? routing.color : 6;
+                const colorName = (ch === 11 || ch === 12) ? 'amber' : (x32ToCssColor[stdColor] || 'cyan');
                 colorAttr = ' data-color="' + colorName + '"';
             }
 
