@@ -491,7 +491,6 @@
                         <div class='ag-items-header'>
                             <div class='ag-items-heading'>
                                 <strong>AGENDA-ITEMS</strong>
-                                <span class='ag-items-hint'>(klik = aan/uit &middot; potlood = hernoem)</span>
                             </div>
                             <div class='ag-items-bulk'>
                                 <button type='button' class='ag-link-btn' onclick='agendaModule.setAllVisible(true)'>Alles aan</button>
@@ -1229,7 +1228,7 @@
                      SECTION 1: LANGUAGE CONFIGURATION
                      ========================================== -->
                 <div class="action-bar settings-panel-block" data-settings-panel="general">
-                    <strong class="section-title">🌐 Taal</strong>
+                    <strong class="section-title">Taal</strong>
                     <div class="settings-control-grid">
                         <div class="settings-control-item">
                             <div class="settings-control-info">
@@ -1250,7 +1249,7 @@
                      SECTION 3: NDI STREAM OVERLAYS
                      ========================================== -->
                 <div class="action-bar settings-panel-block" data-settings-panel="ndi">
-                    <strong class="section-title">📡 NDI Video</strong>
+                    <strong class="section-title">NDI Video</strong>
                     <div class="settings-control-grid">
                         <div class="settings-control-item">
                             <div class="settings-control-info">
@@ -1280,7 +1279,7 @@
                      SECTION 4: DISPLAY ARCHITECTURE
                      ========================================== -->
                 <div class="action-bar settings-panel-block settings-panel-active" data-settings-panel="appearance">
-                    <strong class="section-title">🕐 Weergave</strong>
+                    <strong class="section-title">Weergave</strong>
                     <div class="settings-control-grid">
                         <div class="settings-control-item">
                             <div class="settings-control-info">
@@ -1304,7 +1303,7 @@
                         </div>
                         <div class="settings-control-item">
                             <div class="settings-control-info">
-                                <label>✨ Liquid Glass Thema</label>
+                                <label>Liquid Glass Thema</label>
                                 <span class="control-desc">Transparante glazen panelen met refractie en diepte-achtergrond</span>
                             </div>
                             <label class="toggle-item-switch">
@@ -1314,7 +1313,7 @@
                         </div>
                         <div id="settings-window-backdrop-row" class="settings-control-item" style="display: none;">
                             <div class="settings-control-info">
-                                <label>🪟 Windows Venster Glas</label>
+                                <label>Windows Venster Glas</label>
                                 <span class="control-desc">Laat het Windows bureaublad door het app-venster heen schijnen (alleen desktop)</span>
                             </div>
                             <select id="settings-window-backdrop" class="form-input select-clean" onchange="settingsModule.setSetting('windowBackdrop', this.value)">
@@ -1329,15 +1328,15 @@
                 <!-- ==========================================
                      SECTION 5: LOCAL STORAGE MANAGEMENT
                      ========================================== -->
-                <div class="action-bar settings-panel-block orange-edge" data-settings-panel="data">
-                    <strong class="section-title orange-text">💾 Data Beheer</strong>
+                <div class="action-bar settings-panel-block" data-settings-panel="data">
+                    <strong class="section-title">Data Beheer</strong>
                     <div class="settings-control-grid">
                         <div class="settings-control-item">
                             <div class="settings-control-info">
                                 <label>Alle Lokale Data Wissen</label>
                                 <span class="control-desc">Reset alle instellingen en lokale data</span>
                             </div>
-                            <button class="btn-nav danger-outline" onclick="settingsModule.clearAllLocalData()">🗑️ Alles Wissen</button>
+                            <button class="btn-nav danger-outline" onclick="settingsModule.clearAllLocalData()">Alles Wissen</button>
                         </div>
                     </div>
                 </div>
@@ -1346,7 +1345,7 @@
                      SECTION 6: SIDEBAR CUSTOMIZATION
                      ========================================== -->
                 <div class="action-bar settings-panel-block" data-settings-panel="sidebar">
-                    <strong class="section-title">🎨 Sidebar Aanpassen</strong>
+                    <strong class="section-title">Sidebar Aanpassen</strong>
                     <p class="control-desc" style="margin-bottom: 12px;">Kies welke apps zichtbaar zijn in de sidebar. Uitgeschakelde apps worden verborgen uit de navigatie.</p>
                     <div id="settings-sidebar-apps" class="sidebar-customization-grid">
                         <!-- Sidebar apps rendered by settingsModule.renderSidebarCustomization() -->
@@ -1358,7 +1357,7 @@
                      ========================================== -->
                 <div id="settings-app-info-wrapper" class="canvas-wrapper settings-wrapper-info" data-settings-panel="info">
                     <div class="table-card-inner">
-                        <strong class="section-title">ℹ️ App Info</strong>
+                        <strong class="section-title">App Info</strong>
                         <div class="app-info-grid-matrix">
                             <div class="info-matrix-row">
                                 <span class="matrix-label">App Versie</span>
@@ -1376,7 +1375,7 @@
                             <div class="info-matrix-row">
                                 <span class="matrix-label">Git Updates</span>
                                 <div class="matrix-value">
-                                    <button id="btn-check-updates" class="btn-nav" onclick="settingsModule.checkForUpdates()">🔄 Check voor updates</button>
+                                    <button id="btn-check-updates" class="btn-nav" onclick="settingsModule.checkForUpdates()">Check voor updates</button>
                                     <span id="settings-update-status" class="update-notification-tag" style="display:none;"></span>
                                 </div>
                             </div>
@@ -1396,13 +1395,13 @@
                      ========================================== -->
                 <div id="settings-system-debug-wrapper" class="canvas-wrapper settings-wrapper-info" data-settings-panel="system">
                     <div class="table-card-inner">
-                        <strong class="section-title">🖥️ <span data-i18n="settings_system_debug">Systeem / Debug</span></strong>
+                        <strong class="section-title"><span data-i18n="settings_system_debug">Systeem / Debug</span></strong>
                         <p class="control-desc" style="margin-bottom: 12px;" data-i18n="settings_system_debug_desc">Beheer en status van de Ichtus server.</p>
                         <div class="app-info-grid-matrix">
                             <div class="info-matrix-row">
                                 <span class="matrix-label" data-i18n="settings_server_status">Server Status</span>
                                 <div class="matrix-value">
-                                    <span id="settings-server-badge" class="status-badge status-ok">🟢 Actief</span>
+                                    <span id="settings-server-badge" class="status-badge status-ok">Actief</span>
                                 </div>
                             </div>
                             <div class="info-matrix-row">
@@ -1426,8 +1425,8 @@
                             <div class="info-matrix-row">
                                 <span class="matrix-label" data-i18n="settings_actions">Acties</span>
                                 <div class="matrix-value settings-actions-cluster">
-                                    <button id="btn-view-server-logs" class="btn-nav" onclick="settingsModule.viewServerLogs()" data-i18n="settings_view_logs">📋 Bekijk Server Logs</button>
-                                    <button id="btn-restart-server" class="btn-nav danger-outline" onclick="settingsModule.restartServer()" data-i18n="settings_restart_server">🔄 Herstart Server</button>
+                                    <button id="btn-view-server-logs" class="btn-nav" onclick="settingsModule.viewServerLogs()" data-i18n="settings_view_logs">Bekijk Server Logs</button>
+                                    <button id="btn-restart-server" class="btn-nav danger-outline" onclick="settingsModule.restartServer()" data-i18n="settings_restart_server">Herstart Server</button>
                                 </div>
                             </div>
                         </div>
@@ -1440,14 +1439,14 @@
             <div id="settings-log-modal" class="settings-log-modal hidden" role="dialog" aria-modal="true" aria-labelledby="settings-log-title">
                 <div class="settings-log-dialog">
                     <div class="settings-log-header">
-                        <h3 id="settings-log-title">📋 Server Logs</h3>
+                        <h3 id="settings-log-title">Server Logs</h3>
                         <button class="settings-log-close" onclick="settingsModule.closeLogModal()" title="Sluiten">✕</button>
                     </div>
                     <div class="settings-log-content" id="settings-log-content">
                         <div class="settings-log-loading">Logs laden…</div>
                     </div>
                     <div class="settings-log-footer">
-                        <button class="btn-nav" onclick="settingsModule.viewServerLogs()">🔄 Vernieuwen</button>
+                        <button class="btn-nav" onclick="settingsModule.viewServerLogs()">Vernieuwen</button>
                         <button class="btn-secondary" onclick="settingsModule.closeLogModal()">Sluiten</button>
                     </div>
                 </div>

@@ -31,9 +31,29 @@
 }
 
 .sidebar-app-icon {
-    font-size: 1.4rem;
-    width: 32px;
-    text-align: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    color: var(--text-main);
+    opacity: 0.9;
+    flex-shrink: 0;
+}
+
+.sidebar-app-icon .sidebar-nav-icon {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.sidebar-app-icon .sidebar-nav-icon--filled {
+    fill: currentColor;
+    stroke: none;
 }
 
 .sidebar-app-name {
@@ -381,6 +401,25 @@
 
 #view-settings .canvas-wrapper[data-settings-panel].settings-panel-active {
     display: block !important;
+}
+
+#view-settings .settings-wrapper-info {
+    background: var(--glass-bg);
+    backdrop-filter: var(--fluid-blur);
+    -webkit-backdrop-filter: var(--fluid-blur);
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-card);
+    padding: 24px;
+    box-sizing: border-box;
+}
+
+#view-settings .settings-wrapper-info .table-card-inner {
+    padding: 0;
+    background: transparent;
+    border: none;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
 }
 
 /* ==========================================================================

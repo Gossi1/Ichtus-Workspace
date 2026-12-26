@@ -783,11 +783,11 @@
 #view-agenda .ag-week-pill {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 14px;
     background: rgba(0, 0, 0, 0.24);
     border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.1));
     border-radius: 12px;
-    padding: 6px 10px;
+    padding: 10px 14px;
 }
 
 #view-agenda .ag-week-btn {
@@ -797,7 +797,7 @@
     color: var(--text-main, #f9f9f7);
     font-size: 0.86rem;
     font-weight: 600;
-    padding: 6px 10px;
+    padding: 8px 12px;
     border-radius: 8px;
     cursor: pointer;
     white-space: nowrap;
@@ -814,9 +814,10 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    min-width: 155px;
-    padding: 0 8px;
-    line-height: 1.2;
+    gap: 4px;
+    min-width: 170px;
+    padding: 2px 12px;
+    line-height: 1.35;
 }
 
 #view-agenda .ag-week-center .week-label {
@@ -826,9 +827,10 @@
 }
 
 #view-agenda .ag-week-sub {
-    font-size: 0.74rem;
+    font-size: 0.75rem;
     color: var(--ichtus-orange, #f47920);
-    margin-top: 2px;
+    margin-top: 0;
+    line-height: 1.3;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
 }
@@ -864,6 +866,8 @@
     justify-content: space-between;
     gap: 12px;
     flex-wrap: wrap;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--glass-border-subtle, rgba(255, 255, 255, 0.08));
 }
 
 #view-agenda .ag-items-heading {
@@ -1119,10 +1123,10 @@
     height: auto;
 }
 
-/* Keep week switcher compact and never overflowing inside the left column */
+/* Keep week switcher and item count aligned on one clean row inside the left column */
 #view-agenda .ag-controls-col .ag-week-row {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
@@ -1133,17 +1137,26 @@
 }
 
 #view-agenda .ag-controls-col .ag-week-pill {
-    flex: 0 1 auto;
-    max-width: 100%;
+    flex: 1 1 auto;
+    min-width: 0;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 9px 10px;
+}
+
+#view-agenda .ag-controls-col .ag-week-btn {
+    padding: 6px 8px;
 }
 
 #view-agenda .ag-controls-col .ag-week-center {
-    min-width: 128px;
+    min-width: 0;
+    padding: 2px 6px;
 }
 
 #view-agenda .ag-controls-col .ag-week-meta {
+    flex-shrink: 0;
     min-width: 0;
-    margin-left: auto;
+    margin-left: 0;
 }
 
 #view-agenda .ag-count-pill {

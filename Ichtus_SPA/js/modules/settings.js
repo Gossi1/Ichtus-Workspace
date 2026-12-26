@@ -382,7 +382,7 @@ const settingsModule = {
             })
             .then(data => {
                 if (data.update_available) {
-                    btn.textContent = '🔄 Check voor updates';
+                    btn.textContent = 'Check voor updates';
                     statusEl.className = 'update-notification-tag';
                     statusEl.textContent = '⬆️ Update beschikbaar (' + data.behind_count + ' commits achter) — Klik om te updaten';
                     statusEl.style.cursor = 'pointer';
@@ -390,7 +390,7 @@ const settingsModule = {
                     statusEl.style.display = 'inline-block';
                     this.openUpdateScreen(data);
                 } else if (this.latestGitHubVersion && this.compareVersions(this.latestGitHubVersion, this.appVersion) > 0) {
-                    btn.textContent = '🔄 Check voor updates';
+                    btn.textContent = 'Check voor updates';
                     statusEl.className = 'update-notification-tag';
                     statusEl.textContent = '⬆️ Release v' + this.latestGitHubVersion + ' beschikbaar — Klik om te updaten';
                     statusEl.style.cursor = 'pointer';
@@ -398,7 +398,7 @@ const settingsModule = {
                     statusEl.style.display = 'inline-block';
                     this.openUpdateScreen(this._buildGitHubUpdatePayload());
                 } else {
-                    btn.textContent = '🔄 Check voor updates';
+                    btn.textContent = 'Check voor updates';
                     statusEl.className = 'update-notification-tag';
                     statusEl.textContent = '✓ Up-to-date';
                     statusEl.style.cursor = '';
@@ -409,7 +409,7 @@ const settingsModule = {
             })
             .catch(error => {
                 console.warn('Update check failed:', error);
-                btn.textContent = '🔄 Check voor updates';
+                btn.textContent = 'Check voor updates';
                 statusEl.className = 'update-notification-tag';
                 statusEl.textContent = '⚠️ Kon server niet bereiken';
                 statusEl.style.display = 'inline-block';
@@ -582,25 +582,27 @@ const settingsModule = {
 
         const sidebarApps = this.getSetting('sidebarApps') || this.defaults.sidebarApps;
         const appNames = [
-            { key: 'dashboard', label: __('nav_dashboard'), icon: '📊' },
-            { key: 'agenda', label: __('nav_agenda'), icon: '📅' },
-            { key: 'checklist', label: __('nav_checklist'), icon: '✅' },
-            { key: 'patchbay', label: __('nav_patchbay'), icon: '🔌' },
-            { key: 'analytics', label: __('nav_analytics'), icon: '📈' },
-            { key: 'setlist', label: __('nav_setlist'), icon: '🎵' },
-            { key: 'ndi', label: __('nav_ndi'), icon: '📡' },
-            { key: 'stagebuilder', label: __('nav_stagebuilder'), icon: '🎭' },
-            { key: 'songidassigner', label: __('nav_songids'), icon: '🎹' }
+            { key: 'dashboard', label: __('nav_dashboard') },
+            { key: 'agenda', label: __('nav_agenda') },
+            { key: 'checklist', label: __('nav_checklist') },
+            { key: 'patchbay', label: __('nav_patchbay') },
+            { key: 'analytics', label: __('nav_analytics') },
+            { key: 'setlist', label: __('nav_setlist') },
+            { key: 'ndi', label: __('nav_ndi') },
+            { key: 'stagebuilder', label: __('nav_stagebuilder') },
+            { key: 'songidassigner', label: __('nav_songids') }
             // Settings intentionally excluded — always visible, not user-configurable
         ];
 
         container.innerHTML = appNames.map(app => {
             const isLocked = app.key === 'settings'; // Settings always visible
             const isVisible = isLocked || sidebarApps[app.key] !== false;
+            const navIconEl = document.querySelector(`#ichtus-sidebar li[data-view="${app.key}"] .sidebar-icon`);
+            const iconHtml = navIconEl ? navIconEl.innerHTML : '';
             return `
                 <div class="sidebar-app-item${isLocked ? ' sidebar-app-locked' : ''}">
                     <div class="sidebar-app-info">
-                        <span class="sidebar-app-icon">${app.icon}</span>
+                        ${iconHtml ? `<span class="sidebar-app-icon" aria-hidden="true">${iconHtml}</span>` : ''}
                         <span class="sidebar-app-name">${app.label}</span>
                         ${isLocked ? '<span class="sidebar-app-locked-tag">altijd aan</span>' : ''}
                     </div>
@@ -707,7 +709,7 @@ const settingsModule = {
 
             if (badgeEl) {
                 badgeEl.className = 'status-badge status-ok';
-                badgeEl.textContent = '🟢 ' + (__('settings_server_running') || 'Actief');
+                badgeEl.textContent = __('settings_server_running') || 'Actief';
             }
             if (uptimeEl) {
                 uptimeEl.textContent = this.formatUptime(data.uptime_sec || 0);
@@ -800,7 +802,7 @@ const settingsModule = {
             setTimeout(() => {
                 if (btn) {
                     btn.disabled = false;
-                    btn.textContent = __('settings_restart_server') || '🔄 Herstart Server';
+                    btn.textContent = __('settings_restart_server') || 'Herstart Server';
                 }
             }, 3500);
         }
