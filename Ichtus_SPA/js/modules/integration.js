@@ -80,6 +80,17 @@ const integrationModule = {
             }
         });
 
+        // X32 live connection status listener (disconnect detection + auto-reconnect)
+        document.addEventListener('ws:x32:status', (e) => {
+            const d = (e && e.detail) || {};
+            this._lastX32Connected = !!d.connected;
+            this._lastX32Model = d.model || d.consoleName || '';
+            this._applyX32State();
+            if (typeof router !== 'undefined' && router.currentView === 'integration') {
+                this.render();
+            }
+        });
+
         // Initial config load
         this.loadWorshipToolsConfig();
         this.loadX32Status();

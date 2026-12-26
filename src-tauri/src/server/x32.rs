@@ -179,6 +179,7 @@ fn parse_valid_int(val: Option<&Value>, min: i64, max: i64) -> Option<i32> {
 pub struct X32Session {
     pub ip: String,
     pub connected: AtomicBool,
+    pub shutdown: AtomicBool,
     pub poll_in_progress: AtomicBool,
     pub socket: Arc<UdpSocket>,
     pub presets: Arc<Mutex<BTreeMap<String, PresetSlotInfo>>>,
@@ -202,6 +203,7 @@ impl X32Session {
         let session = Arc::new(Self {
             ip: ip.clone(),
             connected: AtomicBool::new(true),
+            shutdown: AtomicBool::new(false),
             poll_in_progress: AtomicBool::new(false),
             socket: socket.clone(),
             presets: Arc::new(Mutex::new(BTreeMap::new())),
@@ -219,7 +221,7 @@ impl X32Session {
         let recv_session = session.clone();
         let recv_task = tokio::spawn(async move {
             let mut buf = [0u8; 4096];
-            while recv_session.connected.load(Ordering::Relaxed) {
+            while !recv_session.shutdown.load(Ordering::Relaxed) {
                 match recv_session.socket.recv_from(&mut buf).await {
                     Ok((len, _addr)) => {
                         if let Ok((_, packet)) = rosc::decoder::decode_udp(&buf[..len]) {
@@ -235,7 +237,7 @@ impl X32Session {
                             tokio::time::sleep(Duration::from_millis(50)).await;
                             continue;
                         }
-                        if recv_session.connected.load(Ordering::Relaxed) {
+                        if !recv_session.shutdown.load(Ordering::Relaxed) {
                             eprintln!("  [X32 SESSION] UDP recv error: {}", err);
                             let mut err_lock = recv_session.connection_error.lock().await;
                             *err_lock = Some(err.to_string());
@@ -273,6 +275,7 @@ impl X32Session {
         }
 
         if !handshake_ok {
+            session.shutdown.store(true, Ordering::SeqCst);
             session.connected.store(false, Ordering::SeqCst);
             recv_task.abort();
             return Err(format!(
@@ -283,16 +286,73 @@ impl X32Session {
 
         println!("  [X32 SESSION] Connected to {}:{}", ip, X32_OSC_PORT);
 
-        // 3. Background /xremote heartbeat task (every 1500ms)
+        // 3. Background /xremote heartbeat + /xinfo liveness check + auto-reconnect
         let hb_session = session.clone();
         let hb_task = tokio::spawn(async move {
-            let mut interval = tokio::time::interval(Duration::from_millis(1500));
-            loop {
-                interval.tick().await;
-                if !hb_session.connected.load(Ordering::Relaxed) {
-                    break;
+            let mut tick_count: u32 = 0;
+            let mut missed_pings: u32 = 0;
+
+            while !hb_session.shutdown.load(Ordering::Relaxed) {
+                if hb_session.connected.load(Ordering::Relaxed) {
+                    tokio::time::sleep(Duration::from_millis(1500)).await;
+                    if hb_session.shutdown.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    let _ = hb_session.send_osc("/xremote", Vec::new()).await;
+                    tick_count = tick_count.wrapping_add(1);
+
+                    // Every 4th tick (~6s), verify mixer is still alive via /xinfo
+                    if tick_count % 4 == 0 && !hb_session.poll_in_progress.load(Ordering::Relaxed) {
+                        match hb_session.query_osc("/xinfo".to_string(), 1500).await {
+                            Ok(_) => {
+                                missed_pings = 0;
+                            }
+                            Err(_) => {
+                                missed_pings += 1;
+                                if missed_pings >= 3 {
+                                    hb_session.connected.store(false, Ordering::SeqCst);
+                                    *hb_session.connection_error.lock().await = Some(
+                                        "Geen reactie van X32 mixer — verbinding verloren".to_string(),
+                                    );
+                                    println!(
+                                        "  [X32 SESSION] Lost connection to {} — entering auto-reconnect",
+                                        hb_session.ip
+                                    );
+                                    let status = hb_session.get_status().await;
+                                    hb_session.ws_hub.broadcast("x32:status", status);
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    // Auto-reconnect mode: lightweight /xinfo probe every 10s
+                    tokio::time::sleep(Duration::from_secs(10)).await;
+                    if hb_session.shutdown.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    let _ = hb_session.send_osc("/xremote", Vec::new()).await;
+                    if let Ok(args) = hb_session.query_osc("/xinfo".to_string(), 1500).await {
+                        if let Some(OscType::String(s)) = args.get(1) {
+                            *hb_session.console_name.lock().await = Some(s.clone());
+                        }
+                        if let Some(OscType::String(s)) = args.get(2) {
+                            *hb_session.console_model.lock().await = Some(s.clone());
+                        }
+                        if let Some(OscType::String(s)) = args.get(3) {
+                            *hb_session.firmware_version.lock().await = Some(s.clone());
+                        }
+                        *hb_session.connection_error.lock().await = None;
+                        missed_pings = 0;
+                        tick_count = 0;
+                        hb_session.connected.store(true, Ordering::SeqCst);
+                        println!(
+                            "  [X32 SESSION] Reconnected to {}:{}",
+                            hb_session.ip, X32_OSC_PORT
+                        );
+                        let status = hb_session.get_status().await;
+                        hb_session.ws_hub.broadcast("x32:status", status);
+                    }
                 }
-                let _ = hb_session.send_osc("/xremote", Vec::new()).await;
             }
         });
 
@@ -507,6 +567,7 @@ impl X32Session {
     }
 
     pub async fn disconnect(&self) {
+        self.shutdown.store(true, Ordering::SeqCst);
         self.connected.store(false, Ordering::SeqCst);
         self.poll_in_progress.store(false, Ordering::SeqCst);
 
@@ -602,7 +663,14 @@ impl X32Manager {
         let mut lock = self.active_session.lock().await;
         if let Some(existing) = lock.as_ref() {
             if existing.connected.load(Ordering::Relaxed) && existing.ip == target_ip {
-                return Ok(existing.clone());
+                // Verify the existing session is actually still reachable before reusing it
+                if existing.query_osc("/xinfo".to_string(), 1200).await.is_ok() {
+                    return Ok(existing.clone());
+                }
+                println!(
+                    "  [X32 SESSION] Stale session for {} failed liveness probe — reconnecting",
+                    target_ip
+                );
             }
             existing.disconnect().await;
             *lock = None;

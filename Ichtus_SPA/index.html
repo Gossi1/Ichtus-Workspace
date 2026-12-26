@@ -2400,16 +2400,8 @@
                     </div>
                 </div>
 
-                <!-- Status bar: X32 console link (left) + connection telemetry pill (center) + grouped controls (right) -->
+                <!-- Status bar: connection telemetry pill (left) + Connect/Poll controls (right) -->
                 <div class='sb-status-bar'>
-                    <div class='sb-status-left'>
-                        <span class='sb-status-label'>X32 console</span>
-                        <button id='sb-x32-ip-link' type='button' class='sb-ip-pill'
-                                onclick='stagebuilderModule.openX32IntegrationSettings()'
-                                title='Beheer X32 console IP-adres in Integraties'>
-                            <span id='sb-x32-ip-display'>192.168.180.198</span>
-                        </button>
-                    </div>
                     <div class='sb-status-center'>
                         <span id='sb-x32-connection-badge' class='sb-conn-badge disconnected'>
                             <span class='sb-conn-dot'></span>
@@ -2426,12 +2418,6 @@
                                 Poll
                             </button>
                         </div>
-                        <button id='sb-x32-auto-assign' class='sb-btn sb-btn-action sb-btn-auto-assign' onclick='stagebuilderModule.autoAssignAll()' title='Wis alle handmatige slot/kanaal-overschrijvingen en alle opgeslagen sb.assign.* mappings, draai vervolgens slot auto-suggest + rol-gebaseerde kanaal-regels opnieuw'>
-                            Auto Assign
-                        </button>
-                        <button id='sb-x32-recall-all' class='sb-btn sb-btn-primary' onclick='stagebuilderModule.openRecallAllModal()' title='Stuur alle recall-klare rijen (slot + kanaal toegekend) in één keer naar de X32' disabled>
-                            Recall All <span id='sb-x32-recall-all-count' class='sb-conn-meta-inline'>(0)</span>
-                        </button>
                     </div>
                 </div>
 
@@ -2451,9 +2437,11 @@
                                     <path d='M12 3 A9 9 0 0 1 12 21 Z' fill='currentColor'></path>
                                 </svg>
                             </button>
-                            <button id='sb-doop-toggle-btn' class='sb-doop-badge-btn' onclick='stagebuilderModule.toggleDoopdienst()' title='Klik om Doopdienst modus in of uit te schakelen (activeert CH 07 Doop Microfoon)'>
-                                <span class='sb-doop-label'>Doopdienst:</span>
-                                <span id='sb-doop-status-text' class='sb-doop-status off'>STANDBY (CH 07 GEMUTE)</span>
+                            <button id='sb-doop-toggle-btn' type='button' role='switch' aria-checked='false' class='sb-doop-badge-btn' onclick='stagebuilderModule.toggleDoopdienst()' title='Schakel CH 07 (Doop Mic) in of uit'>
+                                <span class='sb-doop-label'>Doop Mic</span>
+                                <span class='sb-doop-switch' aria-hidden='true'>
+                                    <span class='sb-doop-switch-thumb'></span>
+                                </span>
                             </button>
                         </div>
                     </div>
@@ -2465,9 +2453,7 @@
                 <!-- Roster table card -->
                 <section id='sb-roster-card' class='sb-roster-card' aria-label='WorshipTools roster naar X32 preset recall'>
                     <header class='sb-roster-header'>
-                        <div class='sb-roster-title-block'>
-                            <h2 class='sb-roster-title'>WorshipTools Roster</h2>
-                        </div>
+                        <div class='sb-roster-header-spacer' aria-hidden='true'></div>
                         <div class='sb-service-picker'>
                             <div class='sb-service-dropdown-container' id='sb-service-dropdown-wrap'>
                                 <button type='button' class='sb-service-trigger' id='sb-service-trigger' onclick='stagebuilderModule.toggleServiceDropdown(event)' title='Kies een dienst om het roster direct uit WorshipTools te laden' aria-haspopup='listbox' aria-expanded='false'>
@@ -2494,7 +2480,14 @@
                                 </select>
                             </div>
                         </div>
-                        <span id='sb-roster-meta' class='sb-roster-meta'>wachten op roster uit WorshipTools…</span>
+                        <div class='sb-roster-actions'>
+                            <button id='sb-x32-auto-assign' class='sb-btn sb-btn-action sb-btn-auto-assign' onclick='stagebuilderModule.autoAssignAll()' title='Wis alle handmatige slot/kanaal-overschrijvingen en alle opgeslagen sb.assign.* mappings, draai vervolgens slot auto-suggest + rol-gebaseerde kanaal-regels opnieuw'>
+                                Auto Assign
+                            </button>
+                            <button id='sb-x32-recall-all' class='sb-btn sb-btn-primary' onclick='stagebuilderModule.openRecallAllModal()' title='Stuur alle recall-klare rijen (slot + kanaal toegekend) in één keer naar de X32' disabled>
+                                Recall All <span id='sb-x32-recall-all-count' class='sb-conn-meta-inline'>(0)</span>
+                            </button>
+                        </div>
                     </header>
 
                     <div class='sb-roster-table-wrap'>
@@ -2503,7 +2496,7 @@
                                 <tr>
                                     <th class='sb-col-name'>Naam</th>
                                     <th class='sb-col-role'>Rol</th>
-                                    <th class='sb-col-slot'>Preset (auto-suggest)</th>
+                                    <th class='sb-col-slot'>Preset</th>
                                     <th class='sb-col-channel'>Kanaal</th>
                                     <th class='sb-col-push'>Recall</th>
                                 </tr>

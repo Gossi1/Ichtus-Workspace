@@ -95,9 +95,10 @@
 
 /* ============ Status Bar (kept from v3) ============ */
 #view-stagebuilder .sb-status-bar {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
+    display: flex;
+    justify-content: space-between;
     align-items: center;
+    flex-wrap: wrap;
     gap: 16px;
     background: rgba(255, 255, 255, 0.03);
     backdrop-filter: blur(16px);
@@ -321,8 +322,9 @@
     color: #fca5a5;
 }
 
-/* Stand-alone buttons in the right cluster (Auto Assign, Recall All) — translucent glass pill. */
-#view-stagebuilder .sb-status-right>.sb-btn {
+/* Stand-alone buttons (Auto Assign, Recall All) — translucent glass pill. */
+#view-stagebuilder .sb-status-right>.sb-btn,
+#view-stagebuilder .sb-roster-actions>.sb-btn {
     background: rgba(0, 0, 0, 0.32);
     border: 1px solid rgba(255, 255, 255, 0.10);
     border-top-color: rgba(255, 255, 255, 0.18);
@@ -339,12 +341,14 @@
     gap: 6px;
 }
 
-#view-stagebuilder .sb-status-right>.sb-btn:hover:not(:disabled) {
+#view-stagebuilder .sb-status-right>.sb-btn:hover:not(:disabled),
+#view-stagebuilder .sb-roster-actions>.sb-btn:hover:not(:disabled) {
     background: rgba(255, 255, 255, 0.06);
     border-color: rgba(255, 255, 255, 0.16);
 }
 
-#view-stagebuilder .sb-status-right>.sb-btn:disabled {
+#view-stagebuilder .sb-status-right>.sb-btn:disabled,
+#view-stagebuilder .sb-roster-actions>.sb-btn:disabled {
     opacity: 0.45;
     cursor: not-allowed;
     filter: grayscale(0.45);
@@ -388,13 +392,36 @@
 }
 
 #view-stagebuilder .sb-roster-header {
-    display: flex;
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
     border-bottom: 1px solid rgba(255, 255, 255, 0.06);
     padding-bottom: 14px;
     margin-bottom: 14px;
     gap: 12px;
+}
+
+#view-stagebuilder .sb-roster-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+@media (max-width: 900px) {
+    #view-stagebuilder .sb-roster-header {
+        grid-template-columns: 1fr;
+        justify-items: center;
+    }
+
+    #view-stagebuilder .sb-roster-header-spacer {
+        display: none;
+    }
+
+    #view-stagebuilder .sb-roster-actions {
+        justify-content: center;
+        flex-wrap: wrap;
+    }
 }
 
 #view-stagebuilder .sb-roster-title-block {
@@ -507,7 +534,8 @@
 #view-stagebuilder .sb-service-menu {
     position: absolute;
     top: calc(100% + 6px);
-    right: 0;
+    left: 50%;
+    transform: translateX(-50%);
     min-width: 310px;
     max-width: 400px;
     max-height: 340px;
@@ -1712,12 +1740,12 @@
 #view-stagebuilder .sb-doop-badge-btn {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    background: rgba(56, 189, 248, 0.1);
-    border: 1px solid rgba(56, 189, 248, 0.25);
+    gap: 10px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 8px;
-    padding: 6px 12px;
-    color: #bae6fd;
+    padding: 6px 10px 6px 12px;
+    color: #cbd5e1;
     font-size: 0.8rem;
     font-weight: 600;
     cursor: pointer;
@@ -1725,36 +1753,48 @@
 }
 
 #view-stagebuilder .sb-doop-badge-btn:hover {
-    background: rgba(56, 189, 248, 0.18);
-    border-color: rgba(56, 189, 248, 0.45);
+    background: rgba(255, 255, 255, 0.10);
+    border-color: rgba(255, 255, 255, 0.26);
+    color: #ffffff;
     transform: translateY(-1px);
 }
 
 #view-stagebuilder .sb-doop-badge-btn.active {
-    background: rgba(2, 132, 199, 0.18);
-    border-color: rgba(56, 189, 248, 0.35);
+    background: rgba(56, 189, 248, 0.14);
+    border-color: rgba(56, 189, 248, 0.42);
     color: #e0f2fe;
     box-shadow: none;
 }
 
-#view-stagebuilder .sb-doop-status {
-    padding: 2px 7px;
-    border-radius: 5px;
-    font-size: 0.72rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
+#view-stagebuilder .sb-doop-switch {
+    position: relative;
+    display: inline-block;
+    width: 32px;
+    height: 18px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.18);
+    transition: background-color 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    flex-shrink: 0;
 }
 
-#view-stagebuilder .sb-doop-status.off {
-    background: rgba(255, 255, 255, 0.08);
-    color: #94a3b8;
+#view-stagebuilder .sb-doop-switch-thumb {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-#view-stagebuilder .sb-doop-status.on {
-    background: rgba(2, 132, 199, 0.28);
-    color: #7dd3fc;
-    border: 1px solid rgba(56, 189, 248, 0.25);
-    text-shadow: none;
+#view-stagebuilder .sb-doop-badge-btn.active .sb-doop-switch {
+    background: #38bdf8;
+}
+
+#view-stagebuilder .sb-doop-badge-btn.active .sb-doop-switch-thumb {
+    transform: translateX(14px);
 }
 
 /* 14-Column Grid for Console Channels */

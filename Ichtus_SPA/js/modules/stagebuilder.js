@@ -77,8 +77,8 @@ const stagebuilderModule = {
         10: { name: 'Akoust Gitaar', short: 'AcousticGTR', icon: 18, color: 3 },
         11: { name: 'Piano L', short: 'PIANO L', icon: 16, isFixed: true, color: 3 },
         12: { name: 'Piano R', short: 'PIANO R', icon: 16, isFixed: true, color: 3 },
-        13: { name: 'Drums L', short: 'DRUMS L', icon: 24, isFixed: true, color: 6 },
-        14: { name: 'Drums R', short: 'DRUMS R', icon: 24, isFixed: true, color: 6 }
+        13: { name: 'Drums L', short: 'DRUMS L', icon: 24, isFixed: true, color: 3 },
+        14: { name: 'Drums R', short: 'DRUMS R', icon: 24, isFixed: true, color: 3 }
     },
 
     // -------- Roster listener bookkeeping --------
@@ -687,6 +687,32 @@ const stagebuilderModule = {
             }
         };
         document.addEventListener('ws:worshiptools:token_updated', this.__wsTokenUpdatedHandler);
+
+        // X32 live status updates (liveness loss + background auto-reconnect)
+        this.__wsX32StatusHandler = (e) => {
+            const d = (e && e.detail) || {};
+            const wasConnected = this._x32SessionConnected;
+            this._x32SessionConnected = !!d.connected;
+            if (d.connected) {
+                this._x32ConsoleInfo = {
+                    model: d.model || d.consoleName || 'X32',
+                    firmware: d.firmware,
+                    consoleName: d.consoleName
+                };
+                this._renderConnectionBadge();
+                if (!wasConnected) {
+                    const ip = d.ip || this._getX32Ip();
+                    this._setStatus('✓ Herverbonden met ' + this._x32ConsoleInfo.model + ' op ' + ip);
+                    if (!this._x32DiscoveredPresets) {
+                        this.pollX32Presets();
+                    }
+                }
+            } else {
+                this._setStatus(d.connectionError || 'Niet verbonden');
+                this._renderConnectionBadge();
+            }
+        };
+        document.addEventListener('ws:x32:status', this.__wsX32StatusHandler);
     },
 
     _tearDownRosterListener() {
@@ -700,6 +726,10 @@ const stagebuilderModule = {
         if (this.__wsTokenUpdatedHandler) {
             document.removeEventListener('ws:worshiptools:token_updated', this.__wsTokenUpdatedHandler);
             this.__wsTokenUpdatedHandler = null;
+        }
+        if (this.__wsX32StatusHandler) {
+            document.removeEventListener('ws:x32:status', this.__wsX32StatusHandler);
+            this.__wsX32StatusHandler = null;
         }
         this.__sbRosterBound = false;
         this.__rosterHandler = null;
@@ -2017,26 +2047,6 @@ const stagebuilderModule = {
     },
 
     _updateRosterMeta() {
-        const meta = document.getElementById('sb-roster-meta');
-        if (!meta) return;
-        const ip = this._getX32Ip();
-        // Bron-aanduiding: extension-scrape of directe server-load.
-        const srcLabel = this.rosterSource === 'server'
-            ? (this.rosterServiceName ? 'direct uit WT · ' + this.rosterServiceName : 'direct uit WT')
-            : 'via extension';
-        if (this.rosterStatus === 'received' && this.rosterRows.length > 0) {
-            const total = this.rosterRows.length;
-            const filled = this.rosterRows.filter(function (r) {
-                return stagebuilderModule._isRowRecallReady(r);
-            }).length;
-            const pollState = this._x32DiscoveredPresets ? 'gepolld' : 'wacht op Poll';
-            meta.textContent = total + ' toewijzingen · ' +
-                filled + '/' + total + ' recall-klaar · ' + pollState + ' · ' + srcLabel + ' · console ' + ip;
-        } else if (this.rosterStatus === 'empty') {
-            meta.textContent = '0 toewijzingen · ' + srcLabel + ' · console ' + ip;
-        } else {
-            meta.textContent = 'kies een dienst om het roster te laden · console ' + ip;
-        }
         // Sync the Recall All button's (N) badge with the current
         // ready count. Cheap O(N) scan; roster size is bounded by
         // a typical service (≤ ~25). Idempotent — safe to call
@@ -3433,12 +3443,12 @@ const stagebuilderModule = {
         this._renderChannelStrip();
 
         if (nextVal) {
-            this.showToast('💧 Doopdienst actief — CH 07 (Doop Mic) staat aan!', 'success');
+            this.showToast('Doop Mic actief — CH 07 staat aan', 'success');
             if (this._x32SessionConnected || this._getX32Ip()) {
                 this._activateChannelOnX32(7);
             }
         } else {
-            this.showToast('💧 Doopdienst standby — CH 07 gemute op [DOOP].', 'info');
+            this.showToast('Doop Mic standby — CH 07 gemute', 'info');
             if (this._x32SessionConnected || this._getX32Ip()) {
                 this._standbyChannelOnX32(7);
             }
@@ -3447,18 +3457,13 @@ const stagebuilderModule = {
 
     _updateDoopdienstButton() {
         const btn = document.getElementById('sb-doop-toggle-btn');
-        const statusText = document.getElementById('sb-doop-status-text');
-        if (!btn || !statusText) return;
+        if (!btn) return;
         const active = this.isChannelActive(7);
-        if (active) {
-            btn.classList.add('active');
-            statusText.textContent = 'ACTIEF (CH 07 OPEN)';
-            statusText.className = 'sb-doop-status on';
-        } else {
-            btn.classList.remove('active');
-            statusText.textContent = 'STANDBY (CH 07 GEMUTE)';
-            statusText.className = 'sb-doop-status off';
-        }
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-checked', active ? 'true' : 'false');
+        btn.title = active
+            ? 'Doop Mic (CH 07): AAN — klik om te muten'
+            : 'Doop Mic (CH 07): UIT — klik om in te schakelen';
     },
 
     getStandbyColorMode() {
