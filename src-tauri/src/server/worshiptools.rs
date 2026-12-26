@@ -1,7 +1,7 @@
 use axum::{
     extract::{Path, Query, State},
-    http::{header, HeaderMap, StatusCode},
-    response::{IntoResponse, Response},
+    http::StatusCode,
+    response::IntoResponse,
     Json,
 };
 use chrono::{DateTime, Datelike, Local, NaiveDateTime, TimeZone, Timelike, Utc};
@@ -1925,22 +1925,10 @@ pub struct RenameSongBody {
     pub new_title: String,
 }
 
-fn is_worshiptools_extension_origin(headers: &HeaderMap) -> bool {
-    headers
-        .get(header::ORIGIN)
-        .and_then(|v| v.to_str().ok())
-        .map(|o| o == "https://planning.worshiptools.com")
-        .unwrap_or(false)
-}
-
 pub async fn rename_song_handler(
     State(state): State<ServerState>,
-    headers: HeaderMap,
     Json(body): Json<RenameSongBody>,
-) -> Response {
-    if let Err(resp) = super::auth::require_feature(&state, &headers, "setlist") {
-        return resp;
-    }
+) -> impl IntoResponse {
     let current_title = body.title.as_deref().unwrap_or("");
     match state
         .worshiptools_manager
@@ -1954,16 +1942,14 @@ pub async fn rename_song_handler(
                 "songId": song_id,
                 "newTitle": body.new_title.trim(),
             })),
-        )
-            .into_response(),
+        ),
         Err(err) => (
             StatusCode::BAD_GATEWAY,
             Json(json!({
                 "success": false,
                 "error": err,
             })),
-        )
-            .into_response(),
+        ),
     }
 }
 
@@ -2219,44 +2205,30 @@ pub async fn people_list_handler(State(state): State<ServerState>) -> impl IntoR
 
 pub async fn people_save_handler(
     State(state): State<ServerState>,
-    headers: HeaderMap,
     Json(body): Json<PeopleSaveRequest>,
-) -> Response {
-    if !is_worshiptools_extension_origin(&headers) {
-        if let Err(resp) = super::auth::require_feature(&state, &headers, "setlist") {
-            return resp;
-        }
-    }
+) -> impl IntoResponse {
     if let Some(map) = body.people {
         let count = state.worshiptools_manager.save_people_batch(&map);
-        return Json(json!({ "success": true, "count": count })).into_response();
+        return Json(json!({ "success": true, "count": count }));
     }
 
     if let (Some(uid), Some(name)) = (body.user_id, body.name) {
         if !uid.trim().is_empty() && !name.trim().is_empty() {
             let count = state.worshiptools_manager.save_person(uid.trim(), name.trim());
-            return Json(json!({ "success": true, "count": count })).into_response();
+            return Json(json!({ "success": true, "count": count }));
         }
     }
 
     Json(json!({ "success": false, "error": "Geen geldige userId/name of people map meegegeven." }))
-        .into_response()
 }
 
-pub async fn people_sync_handler(
-    State(state): State<ServerState>,
-    headers: HeaderMap,
-) -> Response {
-    if let Err(resp) = super::auth::require_feature(&state, &headers, "setlist") {
-        return resp;
-    }
+pub async fn people_sync_handler(State(state): State<ServerState>) -> impl IntoResponse {
     let people = state.worshiptools_manager.sync_people_cache(true).await;
     Json(json!({
         "success": true,
         "count": people.len(),
         "people": people,
     }))
-    .into_response()
 }
 
 
@@ -2355,13 +2327,7 @@ pub async fn token_update_handler(
 }
 
 
-pub async fn open_login_handler(
-    State(state): State<ServerState>,
-    headers: HeaderMap,
-) -> Response {
-    if let Err(resp) = super::auth::require_feature(&state, &headers, "integrations") {
-        return resp;
-    }
+pub async fn open_login_handler(State(state): State<ServerState>) -> impl IntoResponse {
     use tauri::Manager;
 
     let handle = match &state.app_handle {
@@ -2370,8 +2336,7 @@ pub async fn open_login_handler(
             return (
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "success": false, "error": "Geen Tauri window manager beschikbaar." })),
-            )
-                .into_response();
+            );
         }
     };
 
@@ -2382,8 +2347,7 @@ pub async fn open_login_handler(
         return (
             StatusCode::OK,
             Json(json!({ "success": true, "message": "Inlogvenster naar voren gebracht." })),
-        )
-            .into_response();
+        );
     }
 
     let init_script = r#"
@@ -2541,8 +2505,7 @@ pub async fn open_login_handler(
             return (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({ "success": false, "error": e.to_string() })),
-            )
-                .into_response();
+            );
         }
     };
 
@@ -2563,32 +2526,23 @@ pub async fn open_login_handler(
                 StatusCode::OK,
                 Json(json!({ "success": true, "message": "Inlogvenster geopend." })),
             )
-                .into_response()
         }
         Err(e) => (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(json!({ "success": false, "error": e.to_string() })),
-        )
-            .into_response(),
+        ),
     }
 }
 
-pub async fn close_login_handler(
-    State(state): State<ServerState>,
-    headers: HeaderMap,
-) -> Response {
-    if let Err(resp) = super::auth::require_feature(&state, &headers, "integrations") {
-        return resp;
-    }
+pub async fn close_login_handler(State(state): State<ServerState>) -> impl IntoResponse {
     use tauri::Manager;
     if let Some(ref handle) = state.app_handle {
         if let Some(win) = handle.get_webview_window("worshiptools_login") {
             let _ = win.close();
-            return Json(json!({ "success": true, "message": "Inlogvenster gesloten." }))
-                .into_response();
+            return Json(json!({ "success": true, "message": "Inlogvenster gesloten." }));
         }
     }
-    Json(json!({ "success": true, "message": "Geen venster actief." })).into_response()
+    Json(json!({ "success": true, "message": "Geen venster actief." }))
 }
 
 
@@ -2637,14 +2591,8 @@ pub struct WtFullConfigPayload {
 
 pub async fn config_post_handler(
     State(state): State<ServerState>,
-    headers: HeaderMap,
     Json(body): Json<WtFullConfigPayload>,
-) -> Response {
-    if !is_worshiptools_extension_origin(&headers) {
-        if let Err(resp) = super::auth::require_feature(&state, &headers, "integrations") {
-            return resp;
-        }
-    }
+) -> impl IntoResponse {
     let config_paths = [
         state.data_dir.join("server-config.json"),
         state.root_dir.join("server-config.json"),
@@ -2746,16 +2694,9 @@ pub async fn config_post_handler(
             "message": "WorshipTools instellingen succesvol opgeslagen."
         })),
     )
-        .into_response()
 }
 
-pub async fn config_test_handler(
-    State(state): State<ServerState>,
-    headers: HeaderMap,
-) -> Response {
-    if let Err(resp) = super::auth::require_feature(&state, &headers, "integrations") {
-        return resp;
-    }
+pub async fn config_test_handler(State(state): State<ServerState>) -> impl IntoResponse {
     let cfg = match state.worshiptools_manager.get_config() {
         Ok(c) => c,
         Err(e) => {
@@ -2765,8 +2706,7 @@ pub async fn config_test_handler(
                     "success": false,
                     "error": format!("Configuratie incompleet: {}", e)
                 })),
-            )
-                .into_response();
+            );
         }
     };
 
@@ -2780,8 +2720,7 @@ pub async fn config_test_handler(
                     "success": false,
                     "error": format!("Firebase authenticatie mislukt: {}. Controleer apiKey en refreshToken.", e)
                 })),
-            )
-                .into_response();
+            );
         }
     };
 
@@ -2795,8 +2734,7 @@ pub async fn config_test_handler(
                     "success": false,
                     "error": format!("Firestore cuelists ophalen mislukt: {}. Klopt accountId?", e)
                 })),
-            )
-                .into_response();
+            );
         }
     };
 
@@ -2817,5 +2755,4 @@ pub async fn config_test_handler(
             ),
         })),
     )
-        .into_response()
 }
