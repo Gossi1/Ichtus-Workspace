@@ -171,8 +171,8 @@ const dashboardModule = {
         const { maxRows, totalCols } = metrics;
         const map = this._buildOccupancyMap(maxRows, this.draggedEl);
 
-        const maxCol = totalCols - colSpan;
-        const maxRow = maxRows - rowSpan;
+        const maxCol = Math.max(0, totalCols - colSpan);
+        const maxRow = Math.max(0, maxRows - rowSpan);
         const startCol = Math.min(Math.max(0, preferredCol - 1), maxCol);
         const startRow = Math.min(Math.max(0, preferredRow - 1), maxRow);
 
@@ -1406,7 +1406,7 @@ const dashboardModule = {
                 `;
                 btn.addEventListener('click', () => {
                     pop.remove();
-                    this._insertWidget(item.id);
+                    this.insertWidget(item.id);
                 });
                 resultsEl.appendChild(btn);
             });
@@ -1540,14 +1540,22 @@ const dashboardModule = {
     },
 
     /**
-     * Add a widget to the dashboard via the + button.
+     * Add a widget to the dashboard via the widget search / + button.
      */
+    _insertWidget(widgetId) {
+        return this.insertWidget(widgetId);
+    },
+
     insertWidget(widgetId) {
         const template = this.getWidgetTemplate(widgetId);
         if (!template) return;
 
         const grid = document.getElementById('widget-grid');
         if (!grid) return;
+
+        if (typeof this._updateRowHeight === 'function') {
+            this._updateRowHeight();
+        }
 
         // Check capacity
         const metrics = this._getGridMetrics();
@@ -1591,6 +1599,7 @@ const dashboardModule = {
             }
             if (widgetId === 'playlist-overview') {
                 this._startPlaylistOverviewPolling();
+                if (typeof this._loadPlaylistOverview === 'function') this._loadPlaylistOverview();
                 this._startPlaylistSlideTracking();
             }
             if (widgetId === 'mic-iem-monitor') {
@@ -1609,6 +1618,9 @@ const dashboardModule = {
 
         this.setupDragAndDrop();
         this.saveWidgetOrder();
+        if (typeof card.scrollIntoView === 'function') {
+            requestAnimationFrame(() => card.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+        }
     },
 
     //  LAYOUT SAVE / DELETE / RENAME
