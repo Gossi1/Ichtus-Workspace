@@ -1,6 +1,6 @@
 use axum::{
     extract::State,
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     Json,
 };
@@ -731,8 +731,13 @@ pub async fn x32_osc_info_handler() -> impl IntoResponse {
 
 /// `POST /api/x32/load-channel-preset`
 pub async fn x32_load_channel_preset_handler(
+    State(state): State<ServerState>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
+    if let Err(resp) = super::auth::require_feature(&state, &headers, "stagebuilder") {
+        return resp;
+    }
     let target_ip = resolve_target_ip(body.get("ip"));
 
     let channel = match parse_valid_int(body.get("channel"), 1, 32) {
@@ -793,7 +798,14 @@ pub async fn x32_load_channel_preset_handler(
 }
 
 /// `POST /api/x32/send`
-pub async fn x32_send_handler(Json(body): Json<Value>) -> Response {
+pub async fn x32_send_handler(
+    State(state): State<ServerState>,
+    headers: HeaderMap,
+    Json(body): Json<Value>,
+) -> Response {
+    if let Err(resp) = super::auth::require_feature(&state, &headers, "stagebuilder") {
+        return resp;
+    }
     let target_ip = resolve_target_ip(body.get("ip"));
 
     let address = match body.get("address").and_then(|v| v.as_str()) {
@@ -857,8 +869,12 @@ pub async fn x32_send_handler(Json(body): Json<Value>) -> Response {
 /// `POST /api/x32/session/send`
 pub async fn x32_session_send_handler(
     State(state): State<ServerState>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
+    if let Err(resp) = super::auth::require_feature(&state, &headers, "stagebuilder") {
+        return resp;
+    }
     let session = match state.x32_manager.get_active_session().await {
         Some(s) => s,
         None => {
@@ -919,8 +935,12 @@ pub async fn x32_session_send_handler(
 /// `POST /api/x32/presets/connect`
 pub async fn x32_presets_connect_handler(
     State(state): State<ServerState>,
+    headers: HeaderMap,
     body: Option<Json<Value>>,
 ) -> Response {
+    if let Err(resp) = super::auth::require_feature(&state, &headers, "stagebuilder") {
+        return resp;
+    }
     let ip_val = body.as_ref().and_then(|Json(b)| b.get("ip"));
     let target_ip = resolve_target_ip(ip_val);
 
@@ -947,13 +967,23 @@ pub async fn x32_presets_connect_handler(
 /// `POST /api/x32/presets/disconnect`
 pub async fn x32_presets_disconnect_handler(
     State(state): State<ServerState>,
-) -> impl IntoResponse {
+    headers: HeaderMap,
+) -> Response {
+    if let Err(resp) = super::auth::require_feature(&state, &headers, "stagebuilder") {
+        return resp;
+    }
     state.x32_manager.disconnect().await;
-    Json(json!({ "ok": true }))
+    Json(json!({ "ok": true })).into_response()
 }
 
 /// `POST /api/x32/presets/poll`
-pub async fn x32_presets_poll_handler(State(state): State<ServerState>) -> Response {
+pub async fn x32_presets_poll_handler(
+    State(state): State<ServerState>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(resp) = super::auth::require_feature(&state, &headers, "stagebuilder") {
+        return resp;
+    }
     let session = match state.x32_manager.get_active_session().await {
         Some(s) => s,
         None => {

@@ -293,6 +293,7 @@ const checklistModule = {
     },
 
     _pushState(patch) {
+        if (window.permissions && !window.permissions.guard('checklist', 'Checklist wijzigen')) return;
         fetch('/api/commandcenter/state', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -540,6 +541,7 @@ const checklistModule = {
     },
 
     deleteTask(id) {
+        if (window.permissions && !window.permissions.guard('checklist', 'Taak verwijderen')) return;
         if (!confirm(__('cl_legacy_delete_task'))) return;
         let list = [...(appState.checklist.presets[appState.checklist.preset] || [])];
         list = list.filter(t => t.id !== id);

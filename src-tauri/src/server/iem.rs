@@ -1,6 +1,6 @@
 use axum::{
     extract::State,
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     Json,
 };
@@ -451,8 +451,12 @@ pub async fn iem_status_handler(State(state): State<ServerState>) -> impl IntoRe
 /// `POST /api/iem/assign`
 pub async fn iem_assign_handler(
     State(state): State<ServerState>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
+    if let Err(resp) = super::auth::require_feature(&state, &headers, "mic_monitor") {
+        return resp;
+    }
     let channels = match body.get("channels").and_then(|v| v.as_array()) {
         Some(arr) => arr,
         None => {
@@ -473,8 +477,12 @@ pub async fn iem_assign_handler(
 /// `POST /api/iem/update-roster`
 pub async fn iem_update_roster_handler(
     State(state): State<ServerState>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
+    if let Err(resp) = super::auth::require_feature(&state, &headers, "mic_monitor") {
+        return resp;
+    }
     let roster = match body.get("roster").and_then(|v| v.as_array()) {
         Some(arr) => arr,
         None => {
@@ -501,8 +509,12 @@ pub async fn iem_update_roster_handler(
 /// `POST /api/iem/save-hardware-config`
 pub async fn iem_save_hardware_config_handler(
     State(state): State<ServerState>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
+    if let Err(resp) = super::auth::require_feature(&state, &headers, "mic_monitor") {
+        return resp;
+    }
     let arr = match body.as_array() {
         Some(a) => a,
         None => {
@@ -563,8 +575,12 @@ pub async fn iem_get_x32_library_handler(
 /// `POST /api/iem/x32-library`
 pub async fn iem_save_x32_library_handler(
     State(state): State<ServerState>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
+    if let Err(resp) = super::auth::require_feature(&state, &headers, "stagebuilder") {
+        return resp;
+    }
     let map = match validate_x32_library_map(body.get("map")) {
         Ok(m) => m,
         Err(err) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": err }))).into_response(),

@@ -384,6 +384,7 @@ window.dashboardWidgets.micMonitor = {
     // Push toewijzing naar de server; die persisteert en broadcast de
     // nieuwe status over de WebSocket hub naar alle clients.
     async _postIemAssign(channels) {
+        if (window.permissions && !window.permissions.guard('mic_monitor', 'Mic/IEM toewijzen')) return;
         try {
             const resp = await fetch('/api/iem/assign', {
                 method: 'POST',

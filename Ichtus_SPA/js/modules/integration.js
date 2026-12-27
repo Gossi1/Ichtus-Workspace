@@ -552,6 +552,7 @@ const integrationModule = {
     },
 
     async openWorshipToolsLogin() {
+        if (window.permissions && !window.permissions.guard('integrations', 'WorshipTools inloggen')) return;
         this._showWtModalStatus('Inlogvenster openen... Log in bij WorshipTools om alle sleutels automatisch op te halen.', 'pending');
         try {
             const resp = await fetch('/api/worshiptools/open-login', { method: 'POST' });
@@ -564,6 +565,7 @@ const integrationModule = {
     },
 
     async saveWorshipToolsConfig() {
+        if (window.permissions && !window.permissions.guard('integrations', 'WorshipTools opslaan')) return;
         const accountId = (document.getElementById('integration-wt-account-id')?.value || '').trim();
         let apiKey = (document.getElementById('integration-wt-api-key')?.value || '').trim();
         let refreshToken = (document.getElementById('integration-wt-refresh-token')?.value || '').trim();
@@ -606,6 +608,7 @@ const integrationModule = {
     },
 
     async testWorshipToolsConnection() {
+        if (window.permissions && !window.permissions.guard('integrations', 'WorshipTools testen')) return;
         const testBtn = document.getElementById('btn-wt-test');
         if (testBtn) testBtn.disabled = true;
 
@@ -721,6 +724,7 @@ const integrationModule = {
     },
 
     saveX32Config() {
+        if (window.permissions && !window.permissions.guard('integrations', 'X32 configuratie opslaan')) return;
         const raw = document.getElementById('integration-x32-ip')?.value || '';
         const ip = this._persistX32Ip(raw);
         if (!ip) return;

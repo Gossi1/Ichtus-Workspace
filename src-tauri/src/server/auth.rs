@@ -27,6 +27,141 @@ use super::ServerState;
 static ID_COUNTER: AtomicU64 = AtomicU64::new(1);
 const SESSION_COOKIE_NAME: &str = "ichtus_session";
 
+pub const ALL_FEATURES: &[&str] = &[
+    "stagebuilder",
+    "mic_monitor",
+    "patchbay",
+    "checklist",
+    "setlist",
+    "propresenter",
+    "agenda",
+    "songidassigner",
+    "ndi",
+    "integrations",
+];
+
+pub fn feature_display_name(feature: &str) -> &'static str {
+    match feature {
+        "stagebuilder" => "Stage Builder",
+        "mic_monitor" => "Mic / IEM Monitor",
+        "patchbay" => "Patchbay",
+        "checklist" => "Command Center / Checklist",
+        "setlist" => "Setlist & WorshipTools",
+        "propresenter" => "ProPresenter Bediening",
+        "agenda" => "Agenda Maker",
+        "songidassigner" => "Song ID Assigner",
+        "ndi" => "NDI Monitor",
+        "integrations" => "Integraties & Systeem",
+        _ => "Deze functie",
+    }
+}
+
+fn default_package() -> String {
+    "full".to_string()
+}
+
+pub fn default_all_features() -> HashMap<String, bool> {
+    ALL_FEATURES
+        .iter()
+        .map(|k| ((*k).to_string(), true))
+        .collect()
+}
+
+pub fn package_permissions(package: &str) -> HashMap<String, bool> {
+    let mut map: HashMap<String, bool> = ALL_FEATURES
+        .iter()
+        .map(|k| ((*k).to_string(), false))
+        .collect();
+    match package {
+        "full" => {
+            for v in map.values_mut() {
+                *v = true;
+            }
+        }
+        "audio" => {
+            for k in ["stagebuilder", "mic_monitor", "patchbay", "checklist"] {
+                map.insert(k.to_string(), true);
+            }
+        }
+        "beamer" => {
+            for k in [
+                "setlist",
+                "propresenter",
+                "agenda",
+                "songidassigner",
+                "ndi",
+                "checklist",
+            ] {
+                map.insert(k.to_string(), true);
+            }
+        }
+        "worship" => {
+            for k in ["setlist", "checklist", "agenda"] {
+                map.insert(k.to_string(), true);
+            }
+        }
+        "viewer" => {
+            // All false (read-only across all modules)
+        }
+        _ => {
+            for v in map.values_mut() {
+                *v = true;
+            }
+        }
+    }
+    map
+}
+
+fn normalize_permissions_map(raw: &HashMap<String, bool>, default_val: bool) -> HashMap<String, bool> {
+    ALL_FEATURES
+        .iter()
+        .map(|k| {
+            let allowed = raw.get(*k).copied().unwrap_or(default_val);
+            ((*k).to_string(), allowed)
+        })
+        .collect()
+}
+
+fn resolve_package_and_permissions(
+    role: &str,
+    raw_pkg: Option<&str>,
+    raw_perms: Option<&HashMap<String, bool>>,
+) -> (String, HashMap<String, bool>) {
+    if role == "admin" {
+        return ("full".to_string(), default_all_features());
+    }
+
+    if let Some(perms) = raw_perms {
+        let normalized = normalize_permissions_map(perms, false);
+        let requested_pkg = raw_pkg.unwrap_or("custom").trim().to_lowercase();
+        if matches!(
+            requested_pkg.as_str(),
+            "full" | "audio" | "beamer" | "worship" | "viewer"
+        ) && package_permissions(&requested_pkg) == normalized
+        {
+            return (requested_pkg, normalized);
+        }
+        for preset in ["full", "audio", "beamer", "worship", "viewer"] {
+            if package_permissions(preset) == normalized {
+                return (preset.to_string(), normalized);
+            }
+        }
+        return ("custom".to_string(), normalized);
+    }
+
+    if let Some(pkg) = raw_pkg {
+        let cleaned = pkg.trim().to_lowercase();
+        let valid_pkg = match cleaned.as_str() {
+            "full" | "audio" | "beamer" | "worship" | "viewer" => cleaned,
+            _ => "full".to_string(),
+        };
+        let perms = package_permissions(&valid_pkg);
+        return (valid_pkg, perms);
+    }
+
+    ("full".to_string(), default_all_features())
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AccountRecord {
     pub id: String,
@@ -37,6 +172,10 @@ pub struct AccountRecord {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub avatar: Option<String>,
     pub role: String, // "admin" | "user"
+    #[serde(default = "default_package")]
+    pub package: String,
+    #[serde(default = "default_all_features")]
+    pub permissions: HashMap<String, bool>,
     #[serde(rename = "passwordHash")]
     pub password_hash: String,
     #[serde(default = "default_empty_object")]
@@ -59,6 +198,8 @@ pub struct AccountPublic {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub avatar: Option<String>,
     pub role: String,
+    pub package: String,
+    pub permissions: HashMap<String, bool>,
     pub dashboard: Value,
     pub preferences: Value,
     #[serde(rename = "createdAt")]
@@ -69,6 +210,21 @@ pub struct AccountPublic {
 
 impl From<&AccountRecord> for AccountPublic {
     fn from(r: &AccountRecord) -> Self {
+        let (package, permissions) = if r.role == "admin" {
+            ("full".to_string(), default_all_features())
+        } else {
+            let pkg = if r.package.is_empty() {
+                "full".to_string()
+            } else {
+                r.package.clone()
+            };
+            let perms = if r.permissions.is_empty() && pkg == "full" {
+                default_all_features()
+            } else {
+                normalize_permissions_map(&r.permissions, false)
+            };
+            (pkg, perms)
+        };
         Self {
             id: r.id.clone(),
             username: r.username.clone(),
@@ -76,6 +232,8 @@ impl From<&AccountRecord> for AccountPublic {
             color: r.color.clone(),
             avatar: r.avatar.clone(),
             role: r.role.clone(),
+            package,
+            permissions,
             dashboard: r.dashboard.clone(),
             preferences: r.preferences.clone(),
             created_at: r.created_at.clone(),
@@ -389,6 +547,8 @@ pub struct AdminCreateUserRequest {
     pub password: String,
     pub role: Option<String>,
     pub color: Option<String>,
+    pub package: Option<String>,
+    pub permissions: Option<HashMap<String, bool>>,
 }
 
 #[derive(Deserialize)]
@@ -399,6 +559,8 @@ pub struct AdminUpdateUserRequest {
     pub color: Option<String>,
     pub avatar: Option<String>,
     pub password: Option<String>,
+    pub package: Option<String>,
+    pub permissions: Option<HashMap<String, bool>>,
 }
 
 // ── Handlers ─────────────────────────────────────────────────────────────────
@@ -512,6 +674,8 @@ pub async fn auth_setup_handler(
         color: sanitize_color(body.color.as_deref()),
         avatar: None,
         role: "admin".to_string(),
+        package: "full".to_string(),
+        permissions: default_all_features(),
         password_hash,
         dashboard: body.dashboard.filter(|v| v.is_object()).unwrap_or_else(|| json!({})),
         preferences: body.preferences.filter(|v| v.is_object()).unwrap_or_else(|| json!({})),
@@ -748,11 +912,76 @@ pub async fn auth_update_me_handler(
         AccountPublic::from(&guard.accounts[pos])
     };
 
+    state.ws_hub.broadcast(
+        "auth:user_updated",
+        json!({
+            "userId": updated_public.id,
+        }),
+    );
+
     Json(json!({
         "success": true,
         "user": updated_public,
     }))
     .into_response()
+}
+
+// ── Feature Permission Guard ─────────────────────────────────────────────────
+
+/// Enforce that the authenticated user has access to `feature`.
+/// - If no accounts have been created yet (initial setup), allows the request.
+/// - Admins (`role == "admin"`) always have full access.
+/// - Members without `feature` receive `403 Forbidden` with `code: "FEATURE_RESTRICTED"`.
+pub fn require_feature(
+    state: &ServerState,
+    headers: &HeaderMap,
+    feature: &str,
+) -> Result<Option<AccountRecord>, Response> {
+    let has_accounts = {
+        let guard = state.auth_manager.accounts.read().unwrap();
+        !guard.accounts.is_empty()
+    };
+    if !has_accounts {
+        return Ok(None);
+    }
+
+    let Some(acc) = state.auth_manager.authenticate(headers) else {
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            Json(json!({
+                "success": false,
+                "code": "UNAUTHORIZED",
+                "error": "Niet ingelogd."
+            })),
+        )
+            .into_response());
+    };
+
+    if acc.role == "admin" {
+        return Ok(Some(acc));
+    }
+
+    let allowed = if acc.permissions.is_empty() && (acc.package.is_empty() || acc.package == "full") {
+        true
+    } else {
+        acc.permissions.get(feature).copied().unwrap_or(false)
+    };
+
+    if !allowed {
+        let label = feature_display_name(feature);
+        return Err((
+            StatusCode::FORBIDDEN,
+            Json(json!({
+                "success": false,
+                "code": "FEATURE_RESTRICTED",
+                "feature": feature,
+                "error": format!("Je pakket geeft alleen leestoegang tot {}.", label)
+            })),
+        )
+            .into_response());
+    }
+
+    Ok(Some(acc))
 }
 
 // ── Admin-only User Management Handlers ──────────────────────────────────────
@@ -842,6 +1071,13 @@ pub async fn admin_create_user_handler(
         }
     };
 
+    let role = sanitize_role(body.role.as_deref());
+    let (package, permissions) = resolve_package_and_permissions(
+        &role,
+        body.package.as_deref(),
+        body.permissions.as_ref(),
+    );
+
     let now = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
     let record = AccountRecord {
         id: generate_user_id(),
@@ -849,7 +1085,9 @@ pub async fn admin_create_user_handler(
         display_name,
         color: sanitize_color(body.color.as_deref()),
         avatar: None,
-        role: sanitize_role(body.role.as_deref()),
+        role,
+        package,
+        permissions,
         password_hash,
         dashboard: json!({}),
         preferences: json!({}),
@@ -963,6 +1201,15 @@ pub async fn admin_update_user_handler(
             if let Some(ref r) = body.role {
                 target.role = sanitize_role(Some(r.as_str()));
             }
+            if body.package.is_some() || body.permissions.is_some() || target.role == "admin" {
+                let (pkg, perms) = resolve_package_and_permissions(
+                    &target.role,
+                    body.package.as_deref(),
+                    body.permissions.as_ref(),
+                );
+                target.package = pkg;
+                target.permissions = perms;
+            }
             if let Some(ref c) = body.color {
                 target.color = sanitize_color(Some(c.as_str()));
             }
@@ -992,6 +1239,13 @@ pub async fn admin_update_user_handler(
         }
         AccountPublic::from(&guard.accounts[pos])
     };
+
+    state.ws_hub.broadcast(
+        "auth:user_updated",
+        json!({
+            "userId": updated_public.id,
+        }),
+    );
 
     Json(json!({
         "success": true,
@@ -1053,4 +1307,306 @@ pub async fn admin_delete_user_handler(
 
     state.auth_manager.revoke_user_sessions(&id);
     Json(json!({ "success": true })).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_package_presets_and_resolution() {
+        // Admin always gets full access regardless of requested package/permissions
+        let (pkg, perms) = resolve_package_and_permissions("admin", Some("viewer"), None);
+        assert_eq!(pkg, "full");
+        assert!(ALL_FEATURES.iter().all(|k| perms.get(*k) == Some(&true)));
+
+        // Viewer package turns off all features
+        let (pkg, perms) = resolve_package_and_permissions("user", Some("viewer"), None);
+        assert_eq!(pkg, "viewer");
+        assert!(ALL_FEATURES.iter().all(|k| perms.get(*k) == Some(&false)));
+
+        // Audio package enables stagebuilder, mic_monitor, patchbay, checklist only
+        let (pkg, perms) = resolve_package_and_permissions("user", Some("audio"), None);
+        assert_eq!(pkg, "audio");
+        assert_eq!(perms.get("stagebuilder"), Some(&true));
+        assert_eq!(perms.get("mic_monitor"), Some(&true));
+        assert_eq!(perms.get("patchbay"), Some(&true));
+        assert_eq!(perms.get("checklist"), Some(&true));
+        assert_eq!(perms.get("setlist"), Some(&false));
+        assert_eq!(perms.get("propresenter"), Some(&false));
+
+        // Custom permissions with only stagebuilder turned off
+        let mut custom = default_all_features();
+        custom.insert("stagebuilder".to_string(), false);
+        let (pkg, perms) = resolve_package_and_permissions("user", Some("custom"), Some(&custom));
+        assert_eq!(pkg, "custom");
+        assert_eq!(perms.get("stagebuilder"), Some(&false));
+        assert_eq!(perms.get("patchbay"), Some(&true));
+
+        // All false permissions map auto-detects as "viewer"
+        let all_false: HashMap<String, bool> = ALL_FEATURES
+            .iter()
+            .map(|k| ((*k).to_string(), false))
+            .collect();
+        let (pkg, perms) = resolve_package_and_permissions("user", Some("custom"), Some(&all_false));
+        assert_eq!(pkg, "viewer");
+        assert!(ALL_FEATURES.iter().all(|k| perms.get(*k) == Some(&false)));
+    }
+
+    #[test]
+    fn test_legacy_account_deserialization_and_viewer_roundtrip() {
+        // Legacy account JSON without package/permissions defaults to full access
+        let legacy_json = r##"{
+            "id": "usr_1",
+            "username": "legacy",
+            "displayName": "Legacy User",
+            "color": "#f47920",
+            "role": "user",
+            "passwordHash": "hash",
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z"
+        }"##;
+        let rec: AccountRecord = serde_json::from_str(legacy_json).expect("legacy parse");
+        assert_eq!(rec.package, "full");
+        assert!(ALL_FEATURES.iter().all(|k| rec.permissions.get(*k) == Some(&true)));
+
+        // Viewer account persists and reloads with all false
+        let mut viewer_rec = rec.clone();
+        let (pkg, perms) = resolve_package_and_permissions("user", Some("viewer"), None);
+        viewer_rec.package = pkg;
+        viewer_rec.permissions = perms;
+
+        let serialized = serde_json::to_string(&viewer_rec).expect("serialize");
+        let reloaded: AccountRecord = serde_json::from_str(&serialized).expect("reload");
+        assert_eq!(reloaded.package, "viewer");
+        assert!(ALL_FEATURES.iter().all(|k| reloaded.permissions.get(*k) == Some(&false)));
+
+        let pub_user = AccountPublic::from(&reloaded);
+        assert_eq!(pub_user.package, "viewer");
+        assert!(ALL_FEATURES.iter().all(|k| pub_user.permissions.get(*k) == Some(&false)));
+    }
+
+    #[tokio::test]
+    async fn test_end_to_end_admin_update_persistence_and_feature_guard() {
+        use std::sync::atomic::AtomicU64;
+        use std::time::Instant;
+
+        let temp_dir = std::env::temp_dir().join(format!(
+            "ichtus_perm_test_{}",
+            Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        let _ = fs::create_dir_all(&temp_dir);
+
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let ws_hub = super::super::ws::WsHub::new();
+        let http_client = reqwest::Client::new();
+        let state = ServerState {
+            root_dir: temp_dir.clone(),
+            spa_dir: temp_dir.clone(),
+            data_dir: temp_dir.clone(),
+            start_time: Instant::now(),
+            request_count: Arc::new(AtomicU64::new(0)),
+            http_client: http_client.clone(),
+            ws_hub: ws_hub.clone(),
+            topic_store: super::super::topic_store::TopicStore::new(),
+            ndi_manager: super::super::ndi::NdiManager::new(),
+            x32_manager: super::super::x32::X32Manager::new(),
+            auth_manager: AuthManager::new(temp_dir.clone()),
+            iem_manager: super::super::iem::IemManager::new(temp_dir.clone(), ws_hub.clone()),
+            worshiptools_manager: super::super::worshiptools::WorshipToolsManager::new(
+                temp_dir.clone(),
+                ws_hub.clone(),
+                http_client,
+            ),
+            system_manager: super::super::system::SystemManager::new(),
+            app_handle: None,
+        };
+
+        // 1. Setup initial admin account
+        let setup_resp = auth_setup_handler(
+            State(state.clone()),
+            Json(SetupRequest {
+                username: "admin".into(),
+                display_name: Some("Admin".into()),
+                password: "secret".into(),
+                color: None,
+                dashboard: None,
+                preferences: None,
+            }),
+        )
+        .await;
+        assert_eq!(setup_resp.status(), StatusCode::CREATED);
+        let setup_bytes = http_body_util::BodyExt::collect(setup_resp.into_body())
+            .await
+            .unwrap()
+            .to_bytes();
+        let setup_json: Value = serde_json::from_slice(&setup_bytes).unwrap();
+        let admin_token = setup_json["token"].as_str().unwrap().to_string();
+
+        let mut admin_headers = HeaderMap::new();
+        admin_headers.insert(
+            header::AUTHORIZATION,
+            HeaderValue::from_str(&format!("Bearer {}", admin_token)).unwrap(),
+        );
+
+        // 2. Create regular member with "full" package
+        let create_resp = admin_create_user_handler(
+            State(state.clone()),
+            admin_headers.clone(),
+            Json(AdminCreateUserRequest {
+                username: "member1".into(),
+                display_name: Some("Member One".into()),
+                password: "pass1234".into(),
+                role: Some("user".into()),
+                color: None,
+                package: Some("full".into()),
+                permissions: None,
+            }),
+        )
+        .await;
+        assert_eq!(create_resp.status(), StatusCode::CREATED);
+        let create_bytes = http_body_util::BodyExt::collect(create_resp.into_body())
+            .await
+            .unwrap()
+            .to_bytes();
+        let create_json: Value = serde_json::from_slice(&create_bytes).unwrap();
+        let member_id = create_json["user"]["id"].as_str().unwrap().to_string();
+        assert_eq!(create_json["user"]["package"], "full");
+        assert_eq!(create_json["user"]["permissions"]["stagebuilder"], true);
+
+        // 3. Admin turns OFF stagebuilder & checklist, keeps patchbay ON -> saves as custom
+        let mut custom_perms = default_all_features();
+        custom_perms.insert("stagebuilder".into(), false);
+        custom_perms.insert("checklist".into(), false);
+        let update_resp = admin_update_user_handler(
+            State(state.clone()),
+            admin_headers.clone(),
+            Path(member_id.clone()),
+            Json(AdminUpdateUserRequest {
+                display_name: None,
+                role: Some("user".into()),
+                color: None,
+                avatar: None,
+                password: None,
+                package: Some("custom".into()),
+                permissions: Some(custom_perms),
+            }),
+        )
+        .await;
+        assert_eq!(update_resp.status(), StatusCode::OK);
+        let upd_bytes = http_body_util::BodyExt::collect(update_resp.into_body())
+            .await
+            .unwrap()
+            .to_bytes();
+        let upd_json: Value = serde_json::from_slice(&upd_bytes).unwrap();
+        assert_eq!(upd_json["user"]["package"], "custom");
+        assert_eq!(upd_json["user"]["permissions"]["stagebuilder"], false);
+        assert_eq!(upd_json["user"]["permissions"]["checklist"], false);
+        assert_eq!(upd_json["user"]["permissions"]["patchbay"], true);
+
+        // 4. Reload AuthManager from disk to prove accounts.json persisted it
+        let reloaded_mgr = AuthManager::new(temp_dir.clone());
+        {
+            let guard = reloaded_mgr.accounts.read().unwrap();
+            let saved = guard.accounts.iter().find(|a| a.id == member_id).unwrap();
+            assert_eq!(saved.package, "custom");
+            assert_eq!(saved.permissions.get("stagebuilder"), Some(&false));
+            assert_eq!(saved.permissions.get("patchbay"), Some(&true));
+        }
+
+        // 5. Login as member1 and test endpoint guards
+        let login_resp = auth_login_handler(
+            State(state.clone()),
+            Json(LoginRequest {
+                username: "member1".into(),
+                password: "pass1234".into(),
+                remember_me: false,
+            }),
+        )
+        .await;
+        assert_eq!(login_resp.status(), StatusCode::OK);
+        let login_bytes = http_body_util::BodyExt::collect(login_resp.into_body())
+            .await
+            .unwrap()
+            .to_bytes();
+        let login_json: Value = serde_json::from_slice(&login_bytes).unwrap();
+        let member_token = login_json["token"].as_str().unwrap().to_string();
+
+        let mut member_headers = HeaderMap::new();
+        member_headers.insert(
+            header::AUTHORIZATION,
+            HeaderValue::from_str(&format!("Bearer {}", member_token)).unwrap(),
+        );
+
+        // Stage Builder recall -> 403 FEATURE_RESTRICTED
+        let sb_resp = super::super::x32::x32_load_channel_preset_handler(
+            State(state.clone()),
+            member_headers.clone(),
+            Json(json!({ "channel": 1, "slot": 0 })),
+        )
+        .await;
+        assert_eq!(sb_resp.status(), StatusCode::FORBIDDEN);
+        let sb_bytes = http_body_util::BodyExt::collect(sb_resp.into_body())
+            .await
+            .unwrap()
+            .to_bytes();
+        let sb_json: Value = serde_json::from_slice(&sb_bytes).unwrap();
+        assert_eq!(sb_json["code"], "FEATURE_RESTRICTED");
+        assert_eq!(sb_json["feature"], "stagebuilder");
+
+        // Checklist state push -> 403 FEATURE_RESTRICTED
+        let cc_resp = super::super::state_topics::commandcenter_post_state_handler(
+            State(state.clone()),
+            member_headers.clone(),
+            Json(json!({ "note": "test" })),
+        )
+        .await;
+        assert_eq!(cc_resp.status(), StatusCode::FORBIDDEN);
+
+        // Patchbay state push -> 200 OK (enabled in custom package)
+        let pb_resp = super::super::state_topics::patchbay_set_state_handler(
+            State(state.clone()),
+            member_headers.clone(),
+            Json(json!({ "projects": { "default": {} }, "currentProjectId": "default" })),
+        )
+        .await;
+        assert_eq!(pb_resp.status(), StatusCode::OK);
+
+        // Admin turns ALL packages off (viewer) -> Patchbay now 403 too!
+        let viewer_resp = admin_update_user_handler(
+            State(state.clone()),
+            admin_headers.clone(),
+            Path(member_id.clone()),
+            Json(AdminUpdateUserRequest {
+                display_name: None,
+                role: Some("user".into()),
+                color: None,
+                avatar: None,
+                password: None,
+                package: Some("viewer".into()),
+                permissions: Some(package_permissions("viewer")),
+            }),
+        )
+        .await;
+        assert_eq!(viewer_resp.status(), StatusCode::OK);
+
+        let pb_blocked = super::super::state_topics::patchbay_set_state_handler(
+            State(state.clone()),
+            member_headers.clone(),
+            Json(json!({ "projects": { "default": {} }, "currentProjectId": "default" })),
+        )
+        .await;
+        assert_eq!(pb_blocked.status(), StatusCode::FORBIDDEN);
+
+        // Admin still allowed on all endpoints
+        let admin_pb = super::super::state_topics::patchbay_set_state_handler(
+            State(state.clone()),
+            admin_headers.clone(),
+            Json(json!({ "projects": { "default": {} }, "currentProjectId": "default" })),
+        )
+        .await;
+        assert_eq!(admin_pb.status(), StatusCode::OK);
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
 }

@@ -140,6 +140,27 @@ pub fn resolve_propresenter_target(data_dir: &Path, root_dir: &Path) -> (String,
     (host, port)
 }
 
+fn is_propresenter_action(method: &Method, rewritten_path: &str) -> bool {
+    if *method != Method::GET && *method != Method::HEAD {
+        return true;
+    }
+    let path_only = rewritten_path
+        .split('?')
+        .next()
+        .unwrap_or(rewritten_path)
+        .to_ascii_lowercase();
+    path_only.contains("/trigger")
+        || path_only.contains("/clear/")
+        || path_only.ends_with("/clear")
+        || path_only.contains("/macro/")
+        || path_only.contains("/capture/")
+        || path_only.ends_with("/start")
+        || path_only.ends_with("/stop")
+        || path_only.ends_with("/reset")
+        || path_only.ends_with("/next")
+        || path_only.ends_with("/previous")
+}
+
 /// Native Rust ProPresenter API proxy (`/api/pro/*` -> `http://{proHost}:{proPort}/v1/*`) (Fase 4.2)
 pub async fn pro_proxy_handler(
     State(state): State<ServerState>,
@@ -162,6 +183,12 @@ pub async fn pro_proxy_handler(
     } else {
         format!("/v1{}", path_and_query)
     };
+
+    if is_propresenter_action(&method, &rewritten_path) {
+        if let Err(resp) = super::auth::require_feature(&state, req.headers(), "propresenter") {
+            return resp;
+        }
+    }
 
     let (pro_host, pro_port) = resolve_propresenter_target(&state.data_dir, &state.root_dir);
     let pro_url = format!("http://{}:{}{}", pro_host, pro_port, rewritten_path);

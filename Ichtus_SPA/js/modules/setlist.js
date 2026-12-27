@@ -810,6 +810,7 @@ const setlistModule = {
     },
 
     async saveTemplates(templatesToSave = null) {
+        if (window.permissions && !window.permissions.guard('setlist', 'Templates opslaan')) return false;
         const templates = templatesToSave || this.SERVICE_TEMPLATES;
         try {
             const res = await fetch('/api/setlist/templates', {

@@ -320,6 +320,10 @@ const authModule = (() => {
         document.documentElement.dataset.userRole = user ? (user.role || 'user') : '';
         updateChromeUI();
 
+        if (typeof permissions !== 'undefined' && typeof permissions.applyAllLocks === 'function') {
+            permissions.applyAllLocks();
+        }
+
         if (!user) return;
 
         _isApplying = true;
@@ -1128,7 +1132,7 @@ const authModule = (() => {
 
             const thead = document.createElement('thead');
             const headTr = document.createElement('tr');
-            ['Username', 'Display Name', 'Role', 'Password / Actions'].forEach(col => {
+            ['Username', 'Display Name', 'Role', 'Pakket / Rechten', 'Actions'].forEach(col => {
                 const th = document.createElement('th');
                 th.textContent = col;
                 headTr.appendChild(th);
@@ -1195,11 +1199,22 @@ const authModule = (() => {
                             throw new Error((d && d.error) || `Rol wijzigen mislukt (HTTP ${r.status})`);
                         }
                         u.role = d.user.role;
+                        u.package = d.user.package;
+                        u.permissions = d.user.permissions;
                         roleSelect.classList.toggle('is-admin', u.role === 'admin');
+                        if (pkgBadge) {
+                            pkgBadge.textContent = typeof permissions !== 'undefined'
+                                ? permissions.getPackageLabel(u)
+                                : (u.role === 'admin' ? 'Admin' : 'Volledig');
+                            pkgBadge.className = 'perm-pkg-badge ' + (typeof permissions !== 'undefined'
+                                ? permissions.getPackageBadgeClass(u)
+                                : 'pkg-full');
+                        }
                         if (u.id === currentUser.id) {
                             currentUser = d.user;
                             document.documentElement.dataset.userRole = currentUser.role;
                             updateChromeUI();
+                            if (typeof permissions !== 'undefined') permissions.applyAllLocks();
                         }
                         showToast(`Rol van ${u.displayName || u.username} gewijzigd naar ${u.role === 'admin' ? 'Admin' : 'Gebruiker'}`);
                     } catch (err) {
@@ -1213,13 +1228,32 @@ const authModule = (() => {
                 tdRole.appendChild(roleSelect);
                 tr.appendChild(tdRole);
 
-                // 4) Reset Password + Delete column
+                // 3b) Package / Permissions column
+                const tdPkg = document.createElement('td');
+                const pkgBadge = document.createElement('span');
+                pkgBadge.className = 'perm-pkg-badge ' + (typeof permissions !== 'undefined'
+                    ? permissions.getPackageBadgeClass(u)
+                    : 'pkg-full');
+                pkgBadge.textContent = typeof permissions !== 'undefined'
+                    ? permissions.getPackageLabel(u)
+                    : (u.role === 'admin' ? 'Admin' : 'Volledig');
+                tdPkg.appendChild(pkgBadge);
+                tr.appendChild(tdPkg);
+
+                // 4) Edit Permissions + Reset Password + Delete column
                 const tdAct = document.createElement('td');
                 const actWrap = document.createElement('div');
                 actWrap.className = 'auth-table-actions';
 
                 const renderDefaultActions = () => {
                     actWrap.innerHTML = '';
+
+                    const editPermsBtn = document.createElement('button');
+                    editPermsBtn.type = 'button';
+                    editPermsBtn.className = 'profiles-btn profiles-btn-secondary profiles-btn-sm';
+                    editPermsBtn.textContent = 'Pakket & rechten';
+                    editPermsBtn.addEventListener('click', () => renderAdminUserForm(body, u));
+                    actWrap.appendChild(editPermsBtn);
 
                     const resetBtn = document.createElement('button');
                     resetBtn.type = 'button';
@@ -1420,6 +1454,120 @@ const authModule = (() => {
         cf.appendChild(buildColorPicker(selectedColor, c => { selectedColor = c; }));
         form.appendChild(cf);
 
+        // Package & Feature Permissions Editor
+        let selectedPackage = (existing && existing.package) || 'full';
+        let selectedPerms = (typeof permissions !== 'undefined')
+            ? (existing && existing.permissions
+                ? { ...permissions.buildPermissionsForPackage('viewer'), ...existing.permissions }
+                : permissions.buildPermissionsForPackage(selectedPackage))
+            : {};
+
+        const permSection = document.createElement('div');
+        permSection.className = 'profiles-field';
+        const permLabel = document.createElement('label');
+        permLabel.textContent = 'Pakket & Functietoegang (overige modules blijven alleen-lezen)';
+        permSection.appendChild(permLabel);
+
+        const permBox = document.createElement('div');
+        permBox.className = 'perm-editor-box';
+
+        const adminNote = document.createElement('div');
+        adminNote.className = 'perm-admin-note';
+        adminNote.textContent = 'Admin-accounts hebben automatisch volledige toegang tot alle functies en pakketten.';
+
+        const pkgPillsWrap = document.createElement('div');
+        pkgPillsWrap.className = 'perm-pkg-pills';
+
+        const featGrid = document.createElement('div');
+        featGrid.className = 'perm-feature-grid';
+
+        const presetOrder = ['full', 'audio', 'beamer', 'worship', 'viewer', 'custom'];
+        const pkgButtons = {};
+        const featCheckboxes = {};
+
+        function syncPermEditorUI() {
+            const isRoleAdmin = roleSelect.value === 'admin';
+            adminNote.classList.toggle('hidden', !isRoleAdmin);
+            pkgPillsWrap.classList.toggle('hidden', isRoleAdmin);
+            featGrid.classList.toggle('hidden', isRoleAdmin);
+            if (isRoleAdmin) return;
+
+            presetOrder.forEach(pid => {
+                if (pkgButtons[pid]) {
+                    pkgButtons[pid].classList.toggle('is-active', selectedPackage === pid);
+                }
+            });
+            if (typeof permissions !== 'undefined') {
+                permissions.FEATURES.forEach(f => {
+                    const cb = featCheckboxes[f.key];
+                    if (cb) {
+                        const on = !!selectedPerms[f.key];
+                        cb.checked = on;
+                        if (cb.parentElement) cb.parentElement.classList.toggle('is-enabled', on);
+                    }
+                });
+            }
+        }
+
+        if (typeof permissions !== 'undefined') {
+            presetOrder.forEach(pid => {
+                const pkg = permissions.PACKAGES[pid];
+                if (!pkg) return;
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'perm-pkg-pill';
+                btn.textContent = pkg.label;
+                btn.title = pkg.description;
+                btn.addEventListener('click', () => {
+                    selectedPackage = pid;
+                    if (pid !== 'custom') {
+                        selectedPerms = permissions.buildPermissionsForPackage(pid);
+                    }
+                    syncPermEditorUI();
+                });
+                pkgButtons[pid] = btn;
+                pkgPillsWrap.appendChild(btn);
+            });
+
+            permissions.FEATURES.forEach(f => {
+                const item = document.createElement('label');
+                item.className = 'perm-feature-item';
+
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.checked = !!selectedPerms[f.key];
+                cb.addEventListener('change', () => {
+                    selectedPerms[f.key] = cb.checked;
+                    selectedPackage = permissions.detectPackageFromPermissions(selectedPerms);
+                    syncPermEditorUI();
+                });
+                featCheckboxes[f.key] = cb;
+
+                const info = document.createElement('div');
+                info.className = 'perm-feature-info';
+                const nm = document.createElement('span');
+                nm.className = 'perm-feature-name';
+                nm.textContent = f.label;
+                const ds = document.createElement('span');
+                ds.className = 'perm-feature-desc';
+                ds.textContent = f.desc;
+                info.appendChild(nm);
+                info.appendChild(ds);
+
+                item.appendChild(cb);
+                item.appendChild(info);
+                featGrid.appendChild(item);
+            });
+        }
+
+        roleSelect.addEventListener('change', syncPermEditorUI);
+        permBox.appendChild(adminNote);
+        permBox.appendChild(pkgPillsWrap);
+        permBox.appendChild(featGrid);
+        permSection.appendChild(permBox);
+        form.appendChild(permSection);
+        syncPermEditorUI();
+
         const errBox = document.createElement('div');
         errBox.className = 'profiles-error hidden';
         form.appendChild(errBox);
@@ -1452,6 +1600,8 @@ const authModule = (() => {
                         displayName: nameInput.value.trim(),
                         role: roleSelect.value,
                         color: selectedColor,
+                        package: roleSelect.value === 'admin' ? 'full' : selectedPackage,
+                        permissions: roleSelect.value === 'admin' ? undefined : selectedPerms,
                     };
                     if (pwInput.value) payload.password = pwInput.value;
                     const res = await fetch('/api/auth/users/' + encodeURIComponent(existing.id), {
@@ -1463,11 +1613,16 @@ const authModule = (() => {
                     if (!res.ok || !data || !data.success) {
                         throw new Error((data && data.error) || `Opslaan mislukt (HTTP ${res.status})`);
                     }
+                    if (!data.user || typeof data.user.permissions !== 'object') {
+                        throw new Error('De draaiende server is nog een oude versie zonder pakket-ondersteuning. Herstart de app (start-dev.bat) om de nieuwe backend te laden.');
+                    }
                     if (data.user.id === currentUser.id) {
                         currentUser = data.user;
                         document.documentElement.dataset.userRole = currentUser.role;
                         updateChromeUI();
+                        if (typeof permissions !== 'undefined') permissions.applyAllLocks();
                     }
+                    showToast(`Account van ${data.user.displayName || data.user.username} opgeslagen`);
                     renderAdminUsersTab(body);
                 } else {
                     const res = await fetch('/api/auth/users', {
@@ -1479,6 +1634,8 @@ const authModule = (() => {
                             password: pwInput.value,
                             role: roleSelect.value,
                             color: selectedColor,
+                            package: roleSelect.value === 'admin' ? 'full' : selectedPackage,
+                            permissions: roleSelect.value === 'admin' ? undefined : selectedPerms,
                         }),
                     });
                     const data = await parseJsonSafe(res);
@@ -2111,7 +2268,56 @@ const authModule = (() => {
 
         pwCard.appendChild(pwForm);
 
+        // 3b) Package & Access Summary Card
+        const accessCard = document.createElement('section');
+        accessCard.className = 'matte-card';
+        accessCard.setAttribute('aria-label', 'Pakket & Functietoegang');
+
+        const accessHeader = document.createElement('header');
+        accessHeader.className = 'bento-card-header';
+        const accessTitleWrap = document.createElement('div');
+        const accessH2 = document.createElement('h2');
+        accessH2.className = 'bento-card-title';
+        accessH2.textContent = 'Pakket & Functietoegang';
+        const accessSub = document.createElement('p');
+        accessSub.className = 'bento-card-subtitle';
+        accessSub.textContent = 'Overzicht van modules die je mag bedienen of alleen kunt bekijken';
+        accessTitleWrap.appendChild(accessH2);
+        accessTitleWrap.appendChild(accessSub);
+
+        const accessBadge = document.createElement('span');
+        accessBadge.className = 'perm-pkg-badge ' + (typeof permissions !== 'undefined'
+            ? permissions.getPackageBadgeClass(currentUser)
+            : 'pkg-full');
+        accessBadge.textContent = typeof permissions !== 'undefined'
+            ? permissions.getPackageFullLabel(currentUser)
+            : 'Volledig Pakket';
+
+        accessHeader.appendChild(accessTitleWrap);
+        accessHeader.appendChild(accessBadge);
+        accessCard.appendChild(accessHeader);
+
+        if (typeof permissions !== 'undefined') {
+            const accessGrid = document.createElement('div');
+            accessGrid.className = 'perm-profile-grid';
+            permissions.FEATURES.forEach(f => {
+                const allowed = permissions.can(f.key, currentUser);
+                const chip = document.createElement('div');
+                chip.className = 'perm-profile-chip ' + (allowed ? 'is-allowed' : 'is-readonly');
+                const lbl = document.createElement('span');
+                lbl.textContent = f.label;
+                const st = document.createElement('span');
+                st.className = 'perm-profile-chip-state';
+                st.textContent = allowed ? 'Actief' : 'Alleen lezen';
+                chip.appendChild(lbl);
+                chip.appendChild(st);
+                accessGrid.appendChild(chip);
+            });
+            accessCard.appendChild(accessGrid);
+        }
+
         rightCol.appendChild(detailsCard);
+        rightCol.appendChild(accessCard);
         rightCol.appendChild(prefsCard);
         rightCol.appendChild(pwCard);
 
@@ -2151,6 +2357,7 @@ const authModule = (() => {
                 root.classList.toggle('is-managing-users', active);
                 aside.classList.toggle('hidden', active);
                 detailsCard.classList.toggle('hidden', active);
+                accessCard.classList.toggle('hidden', active);
                 prefsCard.classList.toggle('hidden', active);
                 pwCard.classList.toggle('hidden', active);
                 usersCard.classList.toggle('hidden', !active);
@@ -2233,6 +2440,35 @@ const authModule = (() => {
         }
     }
 
+    async function refreshSessionPermissions() {
+        if (!currentUser) return;
+        try {
+            const res = await fetch('/api/auth/status', {
+                headers: authHeaders(),
+                cache: 'no-store',
+            });
+            const data = await parseJsonSafe(res);
+            if (res.ok && data && data.authenticated && data.user) {
+                currentUser = data.user;
+                document.documentElement.dataset.userRole = currentUser.role || 'user';
+                updateChromeUI();
+                if (typeof permissions !== 'undefined') {
+                    permissions.applyAllLocks();
+                }
+                if (typeof router !== 'undefined' && router.currentView === 'profile') {
+                    renderProfileView();
+                }
+            }
+        } catch (_) {}
+    }
+
+    document.addEventListener('ws:auth:user_updated', (ev) => {
+        const detail = ev && ev.detail ? ev.detail : {};
+        if (currentUser && detail.userId === currentUser.id) {
+            refreshSessionPermissions();
+        }
+    });
+
     return {
         init,
         openModal,
@@ -2242,6 +2478,7 @@ const authModule = (() => {
         notifyDashboardChanged,
         notifyPreferencesChanged,
         flushSave,
+        refreshSessionPermissions,
         getCurrentUser: () => currentUser,
         getActiveProfile: () => currentUser,
     };
