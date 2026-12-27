@@ -1,6 +1,6 @@
 use axum::{
     extract::State,
-    http::{header, HeaderValue, StatusCode},
+    http::{header, HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
     Json,
 };
@@ -58,8 +58,12 @@ pub async fn get_templates_handler(State(state): State<ServerState>) -> Response
 /// `POST /api/setlist/templates`
 pub async fn save_templates_handler(
     State(state): State<ServerState>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
+    if let Err(resp) = super::auth::require_feature(&state, &headers, "setlist") {
+        return resp;
+    }
     let obj = match body.as_object() {
         Some(o) => o,
         None => {

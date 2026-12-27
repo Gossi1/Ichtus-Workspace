@@ -393,6 +393,7 @@ const songidassignerModule = (() => {
 
     // ── Assign ID ──────────────────────────────────────────────
     function assignIdToSong(song, prefix, manualNumber) {
+        if (window.permissions && !window.permissions.guard('songidassigner', 'Song ID toekennen')) return;
         if (!song) return;
         if (song.id) {
             setStatus('\u26a0\ufe0f "' + song.title + '" heeft al een ID (' + song.id + ')', 'err');
@@ -992,6 +993,7 @@ const songidassignerModule = (() => {
 
     // ── Save / Load via server ─────────────────────────────────
     async function saveLibrary() {
+        if (window.permissions && !window.permissions.guard('songidassigner', 'Bibliotheek opslaan')) return;
         const payload = {
             schemaVersion: 1,
             updatedAt: new Date().toISOString(),

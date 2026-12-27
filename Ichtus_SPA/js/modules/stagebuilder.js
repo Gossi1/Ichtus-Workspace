@@ -1688,6 +1688,11 @@ const stagebuilderModule = {
     },
 
     async connectToX32(opts) {
+        if (!opts || !opts.silent) {
+            if (window.permissions && !window.permissions.guard('stagebuilder', 'X32 Connect')) return;
+        } else if (window.permissions && !window.permissions.can('stagebuilder')) {
+            return;
+        }
         // `opts.silent`: suppress the success toast. The auto-connect
         // path on view entry sets this so the operator — who didn't
         // ask for a connect — isn't spammed with a confirmation.
@@ -1753,6 +1758,7 @@ const stagebuilderModule = {
     },
 
     async pollX32Presets() {
+        if (window.permissions && !window.permissions.guard('stagebuilder', 'X32 Poll')) return;
         this._setStatus('Presets ophalen van X32…');
         const ctrl = this._x32AddPending('poll');
         try {
@@ -1804,6 +1810,7 @@ const stagebuilderModule = {
     },
 
     async disconnectFromX32() {
+        if (window.permissions && !window.permissions.guard('stagebuilder', 'X32 Disconnect')) return;
         const ctrl = this._x32AddPending('disconnect');
         try {
             await fetch(this._x32PresetDiscoveryEndpoint + '/disconnect', {
@@ -2116,8 +2123,10 @@ const stagebuilderModule = {
         // order (idx+1) up to idx 31, so past the 32nd row it
         // stays null — the Push button is disabled there until
         // the roster is trimmed or a second X32 scene is used.
+        const isSbAllowed = !window.permissions || window.permissions.can('stagebuilder');
         const isFixed = this._isPianistRow(row) || this._isDrummerRow(row) || (row && row.locked);
-        const canPush = !isFixed &&
+        const canPush = isSbAllowed &&
+                        !isFixed &&
                         this._isRowRecallReady(row) &&
                         hasPoll &&
                         (row.status !== 'pushing');
@@ -2131,9 +2140,10 @@ const stagebuilderModule = {
             (isFixed                 ? ' sb-row-push--fixed' :
              row.status === 'pushing' ? ' sb-row-push--pushing' :
              row.status === 'ok'      ? ' sb-row-push--ok' :
-             row.status === 'err'     ? ' sb-row-push--err' : '');
+             row.status === 'err'     ? ' sb-row-push--err' : '') +
+            (!isSbAllowed && !isFixed ? ' is-feature-locked' : '');
         const pushCell = '<td>' +
-            '<button type="button" class="' + btnClass + '"' +
+            '<button type="button" data-requires-feature="stagebuilder" class="' + btnClass + '"' +
             idAttr +
             (canPush ? '' : ' disabled') +
             ' onclick="stagebuilderModule.pushRow(\'' + this.escapeAttr(row.id) + '\')">' +
@@ -2384,6 +2394,7 @@ const stagebuilderModule = {
     },
 
     async pushRow(rowId, opts) {
+        if (window.permissions && !window.permissions.guard('stagebuilder', 'Channel Recall')) return;
         const silent = !!(opts && opts.silent);
         const row = this.rosterRows.find(function (r) { return r.id === rowId; });
         if (!row) return;
@@ -2545,6 +2556,7 @@ const stagebuilderModule = {
      * after recalling all ready roster rows.
      */
     openRecallAllModal() {
+        if (window.permissions && !window.permissions.guard('stagebuilder', 'Recall All')) return;
         if (this._pushAllInFlight) {
             this.showToast('Recall All is al bezig — wacht even.', 'error');
             return;
@@ -2608,6 +2620,7 @@ const stagebuilderModule = {
     },
 
     confirmRecallAll(muteUnused) {
+        if (window.permissions && !window.permissions.guard('stagebuilder', 'Recall All')) return;
         this.closeRecallAllModal();
         this.pushAll({ muteUnused: !!muteUnused });
     },
@@ -2823,6 +2836,7 @@ const stagebuilderModule = {
      * non-fixed channels (CH 01-10) without touching audio/EQ/faders.
      */
     async restoreAllStandardStrips() {
+        if (window.permissions && !window.permissions.guard('stagebuilder', 'Standaard strips')) return;
         if (!this._x32SessionConnected && !this._x32DiscoveredPresets) {
             this.showToast('Niet verbonden met de X32 — klik eerst op Connect.', 'error');
             return;
@@ -3011,6 +3025,14 @@ const stagebuilderModule = {
         // helpful toast via pushAll. The dynamic title
         // explains what will happen so the operator isn't
         // surprised.
+        const sbAllowed = !window.permissions || window.permissions.can('stagebuilder');
+        if (!sbAllowed) {
+            btn.disabled = true;
+            btn.classList.add('is-feature-locked');
+            btn.title = 'Alleen lezen — Stage Builder zit niet in jouw pakket';
+            return;
+        }
+        btn.classList.remove('is-feature-locked');
         btn.disabled = false;
         if (readyCount === 0) {
             btn.title = totalCount > 0
@@ -3050,6 +3072,7 @@ const stagebuilderModule = {
      *    CURRENT roster re-assigned against the CURRENT X32 cache.
      */
     autoAssignAll() {
+        if (window.permissions && !window.permissions.guard('stagebuilder', 'Auto Assign')) return;
         if (!this.rosterRows || this.rosterRows.length === 0) {
             this.showToast(
                 'Auto Assign: wacht op WorshipTools-roster — geen rijen om toe te wijzen.',
@@ -3431,6 +3454,7 @@ const stagebuilderModule = {
     },
 
     toggleDoopdienst(forceVal) {
+        if (window.permissions && !window.permissions.guard('stagebuilder', 'Doop Mic')) return;
         const nextVal = (typeof forceVal === 'boolean') ? forceVal : !this.isChannelActive(7);
         if (!this.channelStates) this.channelStates = {};
         this.channelStates[7] = nextVal;
@@ -3488,6 +3512,7 @@ const stagebuilderModule = {
     },
 
     toggleStandbyColorMode() {
+        if (window.permissions && !window.permissions.guard('stagebuilder', 'Standby weergave')) return;
         const current = this.getStandbyColorMode();
         const next = (current === 'black') ? 'color' : 'black';
         this.setStandbyColorMode(next);

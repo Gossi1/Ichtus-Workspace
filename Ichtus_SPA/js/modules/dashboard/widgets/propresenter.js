@@ -257,6 +257,7 @@ window.dashboardWidgets.propresenter = {
     },
 
     _triggerSlide(index) {
+        if (window.permissions && !window.permissions.guard('propresenter', 'Slide triggeren')) return;
         document.querySelectorAll('.pp-slide-item[data-slide-index="' + index + '"]').forEach(el => {
             el.classList.remove('pp-triggered');
             void el.offsetWidth;
@@ -961,6 +962,7 @@ window.dashboardWidgets.propresenter = {
     },
 
     _triggerPlaylistSlide(uuid, slideIndex, el) {
+        if (window.permissions && !window.permissions.guard('propresenter', 'Slide triggeren')) return;
         if (el) {
             el.classList.remove('pp-triggered');
             void el.offsetWidth;
@@ -1276,6 +1278,7 @@ window.dashboardWidgets.propresenter = {
     },
 
     _proPrev(btn) {
+        if (window.permissions && !window.permissions.guard('propresenter', 'Vorige slide')) return;
         if (btn) {
             btn.classList.add('pp-triggered');
             setTimeout(() => btn.classList.remove('pp-triggered'), 200);
@@ -1287,6 +1290,7 @@ window.dashboardWidgets.propresenter = {
     },
 
     _proNext(btn) {
+        if (window.permissions && !window.permissions.guard('propresenter', 'Volgende slide')) return;
         if (btn) {
             btn.classList.add('pp-triggered');
             setTimeout(() => btn.classList.remove('pp-triggered'), 200);
@@ -1298,6 +1302,7 @@ window.dashboardWidgets.propresenter = {
     },
 
     _proClear(layer, btn) {
+        if (window.permissions && !window.permissions.guard('propresenter', 'ProPresenter wissen')) return;
         if (btn) {
             btn.classList.add('pp-triggered');
             setTimeout(() => btn.classList.remove('pp-triggered'), 250);
@@ -1330,6 +1335,7 @@ window.dashboardWidgets.propresenter = {
     },
 
     _sendQuickStageMessage(text) {
+        if (window.permissions && !window.permissions.guard('propresenter', 'Stage bericht sturen')) return;
         if (!text) return;
         this._proFetch('/v1/stage/message', {
             method: 'PUT',
@@ -1342,6 +1348,7 @@ window.dashboardWidgets.propresenter = {
     },
 
     _clearStageMessage() {
+        if (window.permissions && !window.permissions.guard('propresenter', 'Stage bericht wissen')) return;
         this._proFetch('/v1/stage/message', { method: 'DELETE' }).catch(() => {});
         if (typeof dashboardModule !== 'undefined' && dashboardModule.showToast) {
             dashboardModule.showToast('Stage bericht gewist');

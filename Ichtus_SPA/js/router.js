@@ -123,6 +123,11 @@ const router = {
         } else if (view === 'profile' && typeof authModule !== 'undefined') {
             authModule.renderProfileView();
         }
+
+        // Apply member read-only / feature locks for the active view
+        if (typeof permissions !== 'undefined' && typeof permissions.applyViewLock === 'function') {
+            permissions.applyViewLock(view);
+        }
     }
 };
 

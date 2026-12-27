@@ -1,6 +1,6 @@
 use axum::{
     extract::{Query, State},
-    http::{header, StatusCode},
+    http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     Json,
 };
@@ -347,8 +347,12 @@ pub async fn library_config_get_handler(State(state): State<ServerState>) -> imp
 /// `POST /api/library/config`
 pub async fn library_config_post_handler(
     State(state): State<ServerState>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
+    if let Err(resp) = super::auth::require_feature(&state, &headers, "songidassigner") {
+        return resp;
+    }
     let raw_path = body
         .get("libraryPath")
         .and_then(|v| v.as_str())
@@ -407,7 +411,13 @@ pub async fn library_config_post_handler(
 }
 
 /// `POST /api/library/pick-path` — opens a native OS file picker and returns the chosen path.
-pub async fn library_pick_path_handler(State(state): State<ServerState>) -> impl IntoResponse {
+pub async fn library_pick_path_handler(
+    State(state): State<ServerState>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(resp) = super::auth::require_feature(&state, &headers, "songidassigner") {
+        return resp;
+    }
     #[cfg(windows)]
     {
         let current = get_library_path(&state.root_dir, &state.data_dir);
@@ -446,25 +456,29 @@ $owner.Dispose()
                     return (
                         StatusCode::OK,
                         Json(json!({ "success": true, "cancelled": true })),
-                    );
+                    )
+                        .into_response();
                 }
                 return (
                     StatusCode::OK,
                     Json(json!({ "success": true, "cancelled": false, "path": chosen })),
-                );
+                )
+                    .into_response();
             }
             Ok(out) => {
                 let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
                 return (
                     StatusCode::INTERNAL_SERVER_ERROR,
                     Json(json!({ "success": false, "error": err })),
-                );
+                )
+                    .into_response();
             }
             Err(e) => {
                 return (
                     StatusCode::INTERNAL_SERVER_ERROR,
                     Json(json!({ "success": false, "error": e.to_string() })),
-                );
+                )
+                    .into_response();
             }
         }
     }
@@ -476,6 +490,7 @@ $owner.Dispose()
             StatusCode::NOT_IMPLEMENTED,
             Json(json!({ "success": false, "error": "Bestandsdialoog alleen ondersteund op Windows" })),
         )
+            .into_response()
     }
 }
 
@@ -532,8 +547,12 @@ pub async fn library_load_handler(
 /// `POST /api/library/save`
 pub async fn library_save_handler(
     State(state): State<ServerState>,
+    headers: HeaderMap,
     Json(data): Json<Value>,
 ) -> Response {
+    if let Err(resp) = super::auth::require_feature(&state, &headers, "songidassigner") {
+        return resp;
+    }
     let songs_arr = match data.get("songs").and_then(|v| v.as_array()) {
         Some(arr) => arr,
         None => {
@@ -848,21 +867,33 @@ pub async fn logs_handler(
 
 pub async fn restart_handler(
     State(state): State<ServerState>,
+    headers: HeaderMap,
     axum::extract::Path(key): axum::extract::Path<String>,
-) -> impl IntoResponse {
+) -> Response {
+    if let Err(resp) = super::auth::require_feature(&state, &headers, "integrations") {
+        return resp;
+    }
     state.system_manager.log(&format!("restart requested for: {}", key));
     Json(json!({
         "success": true,
         "message": format!("Restart {} aangevraagd. Server herstart binnen 500ms...", key),
     }))
+    .into_response()
 }
 
-pub async fn restart_all_handler(State(state): State<ServerState>) -> impl IntoResponse {
+pub async fn restart_all_handler(
+    State(state): State<ServerState>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(resp) = super::auth::require_feature(&state, &headers, "integrations") {
+        return resp;
+    }
     state.system_manager.log("restart-all requested");
     Json(json!({
         "success": true,
         "message": "Server herstart binnen 500ms...",
     }))
+    .into_response()
 }
 
 pub async fn check_update_handler(State(state): State<ServerState>) -> impl IntoResponse {
@@ -983,7 +1014,13 @@ pub async fn check_update_now_handler() -> impl IntoResponse {
     Json(json!({ "success": true, "message": "Update check gestart." }))
 }
 
-pub async fn update_git_handler(State(state): State<ServerState>) -> impl IntoResponse {
+pub async fn update_git_handler(
+    State(state): State<ServerState>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(resp) = super::auth::require_feature(&state, &headers, "integrations") {
+        return resp;
+    }
     state.system_manager.log("update aangevraagd");
     let root = state.root_dir.clone();
 
@@ -1003,7 +1040,8 @@ pub async fn update_git_handler(State(state): State<ServerState>) -> impl IntoRe
                             "exit_code": 0,
                             "output": msg,
                             "message": msg,
-                        }));
+                        }))
+                        .into_response();
                     }
                     Err(e) => {
                         let err_msg = format!("Fout bij installeren Tauri update: {}", e);
@@ -1013,7 +1051,8 @@ pub async fn update_git_handler(State(state): State<ServerState>) -> impl IntoRe
                             "exit_code": 1,
                             "output": err_msg,
                             "message": err_msg,
-                        }));
+                        }))
+                        .into_response();
                     }
                 }
             }
@@ -1027,7 +1066,8 @@ pub async fn update_git_handler(State(state): State<ServerState>) -> impl IntoRe
             "exit_code": 1,
             "output": msg,
             "message": msg,
-        }));
+        }))
+        .into_response();
     }
 
     let fetch_out = silent_git_cmd()
@@ -1068,4 +1108,5 @@ pub async fn update_git_handler(State(state): State<ServerState>) -> impl IntoRe
         "output": output,
         "message": msg,
     }))
+    .into_response()
 }

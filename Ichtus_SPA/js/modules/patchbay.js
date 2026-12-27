@@ -116,12 +116,14 @@ const patchbayModule = (function() {
     }
 
     function saveData() {
+        if (window.permissions && !window.permissions.can('patchbay')) return;
         state.projects[state.currentProjectId].data = state.data;
         localStorage.setItem('patchbay_projects', JSON.stringify(state.projects));
         localStorage.setItem('patchbay_current_project', state.currentProjectId);
     }
 
     function saveSilent() {
+        if (window.permissions && !window.permissions.can('patchbay')) return;
         state.projects[state.currentProjectId].data = state.data;
         localStorage.setItem('patchbay_projects', JSON.stringify(state.projects));
         localStorage.setItem('patchbay_current_project', state.currentProjectId);
@@ -132,6 +134,7 @@ const patchbayModule = (function() {
     // gedebounced naar Firestore. Geen direct Firestore gebruik meer.
 
     async function saveToCloud() {
+        if (window.permissions && !window.permissions.can('patchbay')) return;
         try {
             // First persist to localStorage so data is never lost on refresh
             saveData();
@@ -1037,6 +1040,7 @@ const patchbayModule = (function() {
     }
     
     function addNodeAtPosition(x, y) {
+        if (window.permissions && !window.permissions.guard('patchbay', 'Node toevoegen')) return;
         const scaledX = (x - state.canvasTransform.x) / state.canvasTransform.scale;
         const scaledY = (y - state.canvasTransform.y) / state.canvasTransform.scale;
         
@@ -1909,6 +1913,7 @@ const patchbayModule = (function() {
     }
     
     function deleteSelectedNodes() {
+        if (window.permissions && !window.permissions.guard('patchbay', 'Nodes verwijderen')) return;
         if (state.selectedNodes.length === 0) return;
         
         const count = state.selectedNodes.length;

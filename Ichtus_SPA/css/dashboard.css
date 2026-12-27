@@ -2235,7 +2235,8 @@
     position: relative;
     flex: 1;
     align-items: start;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
     border-radius: 0;
     border: 1px solid transparent;
     transition: background 0.3s ease, border-color 0.3s ease;

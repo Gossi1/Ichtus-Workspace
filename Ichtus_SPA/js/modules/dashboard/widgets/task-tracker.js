@@ -152,6 +152,7 @@ window.dashboardWidgets.taskTracker = (function () {
     }
 
     function toggleTask(checklistId, itemId) {
+        if (window.permissions && !window.permissions.guard('checklist', 'Taak afvinken')) return;
         if (typeof checklistModule !== 'undefined' && typeof checklistModule.toggleItemCheck === 'function') {
             checklistModule.toggleItemCheck(checklistId, itemId);
             renderAll();
@@ -168,6 +169,7 @@ window.dashboardWidgets.taskTracker = (function () {
 
     function deleteTask(checklistId, itemId, event) {
         if (event) event.stopPropagation();
+        if (window.permissions && !window.permissions.guard('checklist', 'Taak verwijderen')) return;
         if (typeof checklistModule !== 'undefined' && typeof checklistModule.deleteItem === 'function') {
             checklistModule.deleteItem(checklistId, itemId);
             renderAll();
@@ -183,6 +185,7 @@ window.dashboardWidgets.taskTracker = (function () {
 
     function handleAddTask(event) {
         event.preventDefault();
+        if (window.permissions && !window.permissions.guard('checklist', 'Taak toevoegen')) return;
         const form = event.target;
         const input = form && form.querySelector('.tt-add-input');
         if (!input) return;

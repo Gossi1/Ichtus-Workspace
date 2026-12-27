@@ -171,8 +171,8 @@ const dashboardModule = {
         const { maxRows, totalCols } = metrics;
         const map = this._buildOccupancyMap(maxRows, this.draggedEl);
 
-        const maxCol = totalCols - colSpan;
-        const maxRow = maxRows - rowSpan;
+        const maxCol = Math.max(0, totalCols - colSpan);
+        const maxRow = Math.max(0, maxRows - rowSpan);
         const startCol = Math.min(Math.max(0, preferredCol - 1), maxCol);
         const startRow = Math.min(Math.max(0, preferredRow - 1), maxRow);
 
@@ -500,33 +500,34 @@ const dashboardModule = {
                         rowSpan = this._getDefaultRowSpan(id);
                     }
                 } else if (data) {
-                    span = Math.max(1, Math.min(36, parseInt(data) || 18));
-                    rowSpan = this._getDefaultRowSpan(id);
+                    span = Math.max(1, Math.min(this.COL_COUNT, parseInt(data) || 18));
+                    rowSpan = parseInt(card.dataset.widgetRowSpan) || this._getDefaultRowSpan(id);
                 } else {
-                    span = this._getDefaultSpan(id);
-                    rowSpan = this._getDefaultRowSpan(id);
+                    span = parseInt(card.dataset.widgetSpan) || this._getDefaultSpan(id);
+                    rowSpan = parseInt(card.dataset.widgetRowSpan) || this._getDefaultRowSpan(id);
                 }
 
-                // Clamp to grid bounds
-                const metrics = this._getGridMetrics();
-                if (metrics) {
-                    span = Math.min(span, metrics.totalCols);
-                    const rowStart = parseInt(card.style.gridColumnStart) || 1;
-                    // Note: gridRowStart is set by the grid layout, use getPropertyValue for accurate reading
-                    const rs = parseInt(card.style.gridRowStart) || 1;
-                    rowSpan = Math.min(rowSpan, Math.max(1, metrics.maxRows - rs + 1));
-                }
+                // Clamp horizontal span to grid columns (allow vertical scroll instead of crushing rows)
+                span = Math.max(1, Math.min(span, this.COL_COUNT));
+                rowSpan = Math.max(1, rowSpan);
 
-                card.style.gridColumn = `${parseInt(card.style.gridColumnStart) || 'auto'} / span ${span}`;
+                const colStart = parseInt(card.style.gridColumnStart);
+                const rowStart = parseInt(card.style.gridRowStart);
+                if (colStart && colStart >= 1) {
+                    const clampedCol = Math.min(colStart, this.COL_COUNT - span + 1);
+                    card.style.gridColumn = `${clampedCol} / span ${span}`;
+                }
                 card.dataset.widgetSpan = String(span);
-                
-                const rowStart = parseInt(card.style.gridRowStart) || 1;
-                card.style.gridRow = `${rowStart} / span ${rowSpan}`;
+
+                if (rowStart && rowStart >= 1) {
+                    card.style.gridRow = `${rowStart} / span ${rowSpan}`;
+                }
                 card.dataset.widgetRowSpan = String(rowSpan);
 
                 card.style.height = '';
                 card.style.minHeight = '';
             });
+            this._resolveOverlaps();
         } catch (e) {}
     },
 
@@ -621,6 +622,86 @@ const dashboardModule = {
         } catch (e) {}
     },
 
+    /**
+     * Guarantee that no two widget cards in #widget-grid overlap or lack explicit
+     * grid coordinates. Valid non-overlapping positions are preserved untouched;
+     * any missing or colliding card is moved to the first free grid slot.
+     */
+    _resolveOverlaps() {
+        const grid = document.getElementById('widget-grid');
+        if (!grid) return;
+        const cards = [...grid.querySelectorAll('.widget-card')];
+        if (cards.length === 0) return;
+
+        const cols = this.COL_COUNT;
+        const occupied = []; // dynamically grown 2D array [row0][col0]
+
+        const ensureRows = (needed) => {
+            while (occupied.length < needed) {
+                occupied.push(new Array(cols).fill(false));
+            }
+        };
+
+        const fitsAt = (col, row, span, rowSpan) => {
+            if (col < 1 || row < 1 || col + span - 1 > cols) return false;
+            ensureRows(row - 1 + rowSpan);
+            for (let r = row - 1; r < row - 1 + rowSpan; r++) {
+                for (let c = col - 1; c < col - 1 + span; c++) {
+                    if (occupied[r][c]) return false;
+                }
+            }
+            return true;
+        };
+
+        const markOccupied = (col, row, span, rowSpan) => {
+            ensureRows(row - 1 + rowSpan);
+            for (let r = row - 1; r < row - 1 + rowSpan; r++) {
+                for (let c = col - 1; c < col - 1 + span; c++) {
+                    occupied[r][c] = true;
+                }
+            }
+        };
+
+        const findNextFree = (span, rowSpan) => {
+            const maxStartCol = Math.max(1, cols - span + 1);
+            for (let r = 1; r <= occupied.length + rowSpan + 20; r++) {
+                for (let c = 1; c <= maxStartCol; c++) {
+                    if (fitsAt(c, r, span, rowSpan)) {
+                        return { col: c, row: r };
+                    }
+                }
+            }
+            return { col: 1, row: occupied.length + 1 };
+        };
+
+        cards.forEach(card => {
+            const id = card.dataset.widgetId;
+            const span = Math.max(1, Math.min(cols, parseInt(card.dataset.widgetSpan) || this._getDefaultSpan(id)));
+            const rowSpan = Math.max(1, parseInt(card.dataset.widgetRowSpan) || this._getDefaultRowSpan(id));
+            let col = parseInt(card.style.gridColumnStart);
+            let row = parseInt(card.style.gridRowStart);
+
+            if (col && row && col >= 1 && row >= 1) {
+                col = Math.min(col, cols - span + 1);
+                if (!fitsAt(col, row, span, rowSpan)) {
+                    const free = findNextFree(span, rowSpan);
+                    col = free.col;
+                    row = free.row;
+                }
+            } else {
+                const free = findNextFree(span, rowSpan);
+                col = free.col;
+                row = free.row;
+            }
+
+            card.style.gridColumn = `${col} / span ${span}`;
+            card.style.gridRow = `${row} / span ${rowSpan}`;
+            card.dataset.widgetSpan = String(span);
+            card.dataset.widgetRowSpan = String(rowSpan);
+            markOccupied(col, row, span, rowSpan);
+        });
+    },
+
     _restoreWidgetPositions() {
         try {
             let positions = {};
@@ -634,42 +715,31 @@ const dashboardModule = {
                 }
             }
 
-            const metrics = this._getGridMetrics();
-            const maxRow = metrics ? metrics.maxRows : 20;
             const grid = document.getElementById('widget-grid');
             if (!grid) return;
-            let fallbackCol = 1;
-            let fallbackRow = 1;
             grid.querySelectorAll('.widget-card').forEach(card => {
                 const id = card.dataset.widgetId;
                 const pos = positions[id];
                 if (pos) {
-                    const row = Math.min(pos.row, maxRow);
-                    const span = Math.min(pos.span || this._getDefaultSpan(id), this.COL_COUNT);
-                    const maxRowSpan = Math.max(1, maxRow - row + 1);
-                    const rowSpan = Math.min(pos.rowSpan || this._getDefaultRowSpan(id), maxRowSpan);
-                    card.style.gridColumn = `${pos.col || 1} / span ${span}`;
+                    const span = Math.max(1, Math.min(pos.span || this._getDefaultSpan(id), this.COL_COUNT));
+                    const rowSpan = Math.max(1, pos.rowSpan || this._getDefaultRowSpan(id));
+                    const col = Math.max(1, Math.min(pos.col || 1, this.COL_COUNT - span + 1));
+                    const row = Math.max(1, pos.row || 1);
+                    card.style.gridColumn = `${col} / span ${span}`;
                     card.style.gridRow = `${row} / span ${rowSpan}`;
                     card.dataset.widgetSpan = String(span);
                     card.dataset.widgetRowSpan = String(rowSpan);
                 } else {
-                    // No saved position — assign a default so _buildOccupancyMap sees explicit gridColumnStart
-                    const span = this._getDefaultSpan(id);
-                    const fallbackMaxRowSpan = Math.max(1, maxRow - Math.min(fallbackRow, maxRow) + 1);
-                    const rowSpan = Math.min(this._getDefaultRowSpan(id), fallbackMaxRowSpan);
-                    if (fallbackCol + span > this.COL_COUNT + 1) {
-                        fallbackCol = 1;
-                        fallbackRow++;
-                    }
-                    card.style.gridColumn = `${fallbackCol} / span ${span}`;
-                    card.style.gridRow = `${Math.min(fallbackRow, maxRow)} / span ${rowSpan}`;
-                    card.dataset.widgetSpan = String(span);
-                    card.dataset.widgetRowSpan = String(rowSpan);
-                    fallbackCol += span;
+                    // Clear invalid/missing coordinates so _resolveOverlaps places it cleanly
+                    card.style.gridColumn = '';
+                    card.style.gridRow = '';
+                    if (!card.dataset.widgetSpan) card.dataset.widgetSpan = String(this._getDefaultSpan(id));
+                    if (!card.dataset.widgetRowSpan) card.dataset.widgetRowSpan = String(this._getDefaultRowSpan(id));
                 }
                 card.style.height = '';
                 card.style.minHeight = '';
             });
+            this._resolveOverlaps();
         } catch (e) {}
     },
 
@@ -1035,21 +1105,23 @@ const dashboardModule = {
                 }
             });
 
-            // Apply positions
+            // Apply positions (preserve real rows instead of crushing onto maxRow)
             if (state.positions) {
-                const metrics = this._getGridMetrics();
-                const maxRow = metrics ? metrics.maxRows : 20;
                 grid.querySelectorAll('.widget-card').forEach(card => {
                     const id = card.dataset.widgetId;
                     const pos = state.positions[id];
                     if (pos) {
-                        const row = Math.min(pos.row, maxRow);
-                        const span = pos.span || this._getDefaultSpan(id);
-                        const rowSpan = pos.rowSpan || this._getDefaultRowSpan(id);
-                        card.style.gridColumn = `${pos.col || 1} / span ${span}`;
+                        const span = Math.max(1, Math.min(pos.span || this._getDefaultSpan(id), this.COL_COUNT));
+                        const rowSpan = Math.max(1, pos.rowSpan || this._getDefaultRowSpan(id));
+                        const col = Math.max(1, Math.min(pos.col || 1, this.COL_COUNT - span + 1));
+                        const row = Math.max(1, pos.row || 1);
+                        card.style.gridColumn = `${col} / span ${span}`;
                         card.style.gridRow = `${row} / span ${rowSpan}`;
                         card.dataset.widgetSpan = String(span);
                         card.dataset.widgetRowSpan = String(rowSpan);
+                    } else {
+                        card.style.gridColumn = '';
+                        card.style.gridRow = '';
                     }
                 });
             }
@@ -1059,6 +1131,9 @@ const dashboardModule = {
                 try { localStorage.setItem('ichtus_dashboard_widget_sizes', JSON.stringify(state.sizes)); } catch (e) {}
                 this._restoreWidgetSizes();
             }
+
+            // Guarantee zero overlapping/stacked widgets across different PCs/resolutions
+            this._resolveOverlaps();
 
             // Apply zooms
             if (state.zooms) {
@@ -1406,7 +1481,7 @@ const dashboardModule = {
                 `;
                 btn.addEventListener('click', () => {
                     pop.remove();
-                    this._insertWidget(item.id);
+                    this.insertWidget(item.id);
                 });
                 resultsEl.appendChild(btn);
             });
@@ -1540,14 +1615,22 @@ const dashboardModule = {
     },
 
     /**
-     * Add a widget to the dashboard via the + button.
+     * Add a widget to the dashboard via the widget search / + button.
      */
+    _insertWidget(widgetId) {
+        return this.insertWidget(widgetId);
+    },
+
     insertWidget(widgetId) {
         const template = this.getWidgetTemplate(widgetId);
         if (!template) return;
 
         const grid = document.getElementById('widget-grid');
         if (!grid) return;
+
+        if (typeof this._updateRowHeight === 'function') {
+            this._updateRowHeight();
+        }
 
         // Check capacity
         const metrics = this._getGridMetrics();
@@ -1591,6 +1674,7 @@ const dashboardModule = {
             }
             if (widgetId === 'playlist-overview') {
                 this._startPlaylistOverviewPolling();
+                if (typeof this._loadPlaylistOverview === 'function') this._loadPlaylistOverview();
                 this._startPlaylistSlideTracking();
             }
             if (widgetId === 'mic-iem-monitor') {
@@ -1609,6 +1693,9 @@ const dashboardModule = {
 
         this.setupDragAndDrop();
         this.saveWidgetOrder();
+        if (typeof card.scrollIntoView === 'function') {
+            requestAnimationFrame(() => card.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+        }
     },
 
     //  LAYOUT SAVE / DELETE / RENAME

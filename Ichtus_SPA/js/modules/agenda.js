@@ -499,6 +499,7 @@ const agendaModule = {
     },
 
     saveFeedUrl() {
+        if (window.permissions && !window.permissions.guard('agenda', 'Agenda feed opslaan')) return;
         const input = document.getElementById('agenda-feed-url-input');
         if (!input) return;
         let url = input.value.trim();
@@ -1130,6 +1131,7 @@ const agendaModule = {
     },
 
     downloadImage() {
+        if (window.permissions && !window.permissions.guard('agenda', 'Agenda exporteren')) return;
         if (!this.img.src) return;
 
         // Column refs are stashed on `this` during render(). If the user

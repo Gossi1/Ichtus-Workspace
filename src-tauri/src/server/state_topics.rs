@@ -1,6 +1,6 @@
 use axum::{
     extract::State,
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     Json,
 };
@@ -52,8 +52,12 @@ pub async fn patchbay_get_state_handler(State(state): State<ServerState>) -> imp
 /// `POST /api/patchbay/state`
 pub async fn patchbay_set_state_handler(
     State(state): State<ServerState>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
+    if let Err(resp) = super::auth::require_feature(&state, &headers, "patchbay") {
+        return resp;
+    }
     let projects = body.get("projects");
     if !body.is_object() || projects.is_none() {
         return (
@@ -99,8 +103,12 @@ pub async fn commandcenter_get_state_handler(State(state): State<ServerState>) -
 /// `POST /api/commandcenter/state`
 pub async fn commandcenter_post_state_handler(
     State(state): State<ServerState>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
+    if let Err(resp) = super::auth::require_feature(&state, &headers, "checklist") {
+        return resp;
+    }
     if !body.is_object() || body.is_array() {
         return (
             StatusCode::BAD_REQUEST,
@@ -118,8 +126,12 @@ pub async fn commandcenter_post_state_handler(
 /// `POST /api/commandcenter/archive`
 pub async fn commandcenter_archive_handler(
     State(state): State<ServerState>,
+    headers: HeaderMap,
     Json(body): Json<Value>,
-) -> impl IntoResponse {
+) -> Response {
+    if let Err(resp) = super::auth::require_feature(&state, &headers, "checklist") {
+        return resp;
+    }
     let preset = body.get("preset").and_then(|v| v.as_str()).unwrap_or("");
     let completed = body.get("completed").and_then(|v| v.as_i64()).unwrap_or(0);
     let total = body.get("total").and_then(|v| v.as_i64()).unwrap_or(0);
@@ -129,5 +141,5 @@ pub async fn commandcenter_archive_handler(
         preset, completed, total
     ));
 
-    Json(json!({ "success": true }))
+    Json(json!({ "success": true })).into_response()
 }
